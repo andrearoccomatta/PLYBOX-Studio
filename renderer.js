@@ -20,6 +20,7 @@ globalThis.PlyView = (() => {
 
   function mesh(model) {
     const polys = [];
+    const machined=PlyFabrication.openings(model.holes??[]);
 
     function face(points, normal, colour, kind, uv) {
       polys.push({
@@ -31,7 +32,9 @@ globalThis.PlyView = (() => {
       });
     }
     function hardwareFace(points,normal,colour) {
-      face(points,normal,colour,0,points.map(()=>[0,0]));
+      const steel=colour[0]>.35&&Math.abs(colour[0]-colour[2])<.055;
+      face(points,normal,colour,steel?-1:0,points.map(()=>[0,0]));
+      polys[polys.length-1].detail=true;
     }
     const metal=[.52,.53,.50], socket=[.17,.18,.17];
     function circle(centre,axis,radius,n=12) {
@@ -54,14 +57,25 @@ globalThis.PlyView = (() => {
         hardwareFace(circle(end,axis,socketRadius,6),normal,socket);
       }
     }
-    function metalBlock(centre,size){
+    function metalBlock(centre,size,colour=metal){
       for(const [axis,sign,indices] of faces){
         const normal=[0,0,0];normal[axis]=sign;
         const points=indices.map(index=>centre.map((v,i)=>v+(index&(1<<i)?1:-1)*size[i]/2));
-        hardwareFace(points,normal,metal);
+        hardwareFace(points,normal,colour);
+      }
+    }
+    const hardware=PlyFabrication.hardware({face:hardwareFace,circle,stud,block:metalBlock});
+    function poseFaces(p,start){
+      if(!p.swing)return;
+      const pivot=StudioScene.hingeLine(p);
+      for(let i=start;i<polys.length;i++){
+        const face=polys[i];
+        face.points=face.points.map(pt=>StudioScene.swing(pt,p.swing,pivot));
+        face.normal=StudioScene.swing(face.normal,p.swing);
       }
     }
     for (const p of model.pieces) {
+      const start=polys.length;
       const {
         x,
         y,
@@ -127,7 +141,10 @@ globalThis.PlyView = (() => {
       for (const [axis, sign, indices] of faces) {
         const n = [0, 0, 0];
         n[axis] = sign;
-        surface(indices.map(i => point(i, [axis])), n, axis);
+        const corners=indices.map(i=>point(i,[axis]));
+        const ops=machined.get(p.panel+'/'+'xyz'[axis]+(sign>0?'p':'n'));
+        if(ops)PlyFabrication.machineFace(p,axis,sign,corners,ops,pts=>surface(pts,n,axis),hardwareFace);
+        else surface(corners,n,axis);
       }
       // Each pair of adjacent faces shares a narrow physical chamfer.
       for (let axis = 0; axis < 3; axis++)
@@ -146,26 +163,37 @@ globalThis.PlyView = (() => {
         const n = [0, 1, 2].map(axis => ((i & (1 << axis)) ? 1 : -1) / Math.sqrt(3));
         surface([point(i, [0]), point(i, [1]), point(i, [2])], n, (p.grain + 1) % 3);
       }
+      poseFaces(p,start);
     }
     if(model.fittings?.length){
       const owners=new Map(model.pieces.filter(p=>p.panel).map(p=>[p.panel,p]));
       for(const fit of model.fittings){
         const p=owners.get(fit.owner);
         if(!p)continue;
-        const pos=fit.offset.map((v,i)=>v+[p.x,p.y,p.z][i]);
+        const start=polys.length,pos=fit.offset.map((v,i)=>v+[p.x,p.y,p.z][i]);
         if(fit.style==='pin')stud(pos,fit.axis,fit.sign,2.4,7.5,metal);
-        if(fit.style==='connector')stud(pos,fit.axis,fit.sign,5,.2,metal,2);
+        if(fit.style==='connector')hardware.connector(pos,fit.axis,fit.sign,model.spread??0);
+        if(fit.style==='dowel' && model.showDowels)stud(pos,fit.axis,fit.sign,4,10,[.76,.61,.40]);
         if(fit.style==='hinge'){
-          const [x,y,z]=pos;
-          stud(pos,2,-1,18,2,metal);
-          metalBlock([x-9,y,z-5],[24,13,7]);
-          metalBlock([x-17,y,z-23],[9,13,36]);
+          const move=pt=>p.swing?StudioScene.swing(pt,p.swing,StudioScene.hingeLine(p)):pt;
+          const lift=Math.max(0,(model.spread??0)-.35)*34;
+          hardware.hinge([pos[0],pos[1],pos[2]-lift],move,()=>poseFaces(p,start),lift>0);
+          continue;
         }
-        if(fit.style==='plate')metalBlock([pos[0]+2,pos[1],pos[2]],[4,46,16]);
-        if(fit.style==='knob'){
-          stud(pos,2,1,4.5,13,palette.hardware);
-          stud([pos[0],pos[1],pos[2]+13],2,1,10,5,palette.hardware);
+        if(fit.style==='plate')hardware.plate(pos);
+        if(fit.style==='latch'){
+          const [x,y,z]=pos,pack=Math.min(90,fit.space),body=Math.min(79,pack);
+          const door=owners.get(fit.door);
+          const travel=door?.swing?Math.sin(door.swing)*(door.sx-Math.min(42,door.sx/2)):0;
+          metalBlock([x,y+16,z-pack/2],[32,18,pack],[.69,.55,.38]);
+          metalBlock([x,y+4.5,z-body/2],[14,5,body],palette.hardware);
+          stud([x,y,z-body],2,1,6.8,body,palette.hardware);
+          stud([x,y,z-1],2,1,5.8,1.3,socket);
+          stud(pos,2,1,4,1.7+travel,metal);
+          stud([x,y,z+1.65+travel],2,1,4.6,.25,socket);
         }
+        if(fit.style==='strike')stud(pos,2,-1,7.5,1.2,metal);
+        poseFaces(p,start);
       }
     }
     return polys;
@@ -253,17 +281,24 @@ globalThis.PlyView = (() => {
 
   // Orthographic diagrams retain the nearest triangle at each pixel, including
   // where the base, uprights and shelves meet along a shared line.
-  function drawDiagram(ctx, polys, f) {
+  function drawDiagram(ctx, polys, f, layers=[{polys,offset:[0,0,0]}],ratio=1,maps={}) {
     const {width,height}=ctx.canvas;
     const pixels=ctx.createImageData(width,height);
     const depth=new Float32Array(width*height).fill(-Infinity);
-    for(const face of polys){
+    for(const layer of layers)for(const face of layer.polys){
       if(dot(face.normal,f.eye)<=0)continue;
-      const pts=face.points.map(p=>[...f.project(p),dot(p,f.eye)]);
+      const pts=face.points.map(p=>{
+        const world=p.map((a,i)=>a+layer.offset[i]),xy=f.project(world);
+        return [xy[0]*ratio,xy[1]*ratio,dot(world,f.eye)];
+      });
       const lightness=.76+.24*Math.max(0,dot(light,face.normal));
       const rgb=face.colour.map(c=>Math.round(c*lightness*255));
+      const texture=maps[face.kind];
+      const scaleU=texture?texture.width/(face.kind===2?250:500):0;
+      const scaleV=texture?texture.height/(face.kind===2?19.24:500):0;
       for(let i=1;i<pts.length-1;i++){
         const [a,b,c]=[pts[0],pts[i],pts[i+1]];
+        const uv0=face.uv[0],uv1=face.uv[i],uv2=face.uv[i+1];
         const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1];
         const area=bx*cy-by*cx;
         if(Math.abs(area)<1e-8)continue;
@@ -279,7 +314,16 @@ globalThis.PlyView = (() => {
           if(z<=depth[index])continue;
           depth[index]=z;
           const k=index*4;
-          pixels.data[k]=rgb[0]; pixels.data[k+1]=rgb[1]; pixels.data[k+2]=rgb[2]; pixels.data[k+3]=255;
+          if(texture){
+            const tx=Math.floor((uv0[0]+u*(uv1[0]-uv0[0])+v*(uv2[0]-uv0[0]))*scaleU);
+            const ty=Math.floor((uv0[1]+u*(uv1[1]-uv0[1])+v*(uv2[1]-uv0[1]))*scaleV);
+            const index=4*((tx%texture.width+texture.width)%texture.width+
+              (ty%texture.height+texture.height)%texture.height*texture.width);
+            for(let c=0;c<3;c++)pixels.data[k+c]=texture.data[index+c]*lightness;
+          }else{
+            pixels.data[k]=rgb[0];pixels.data[k+1]=rgb[1];pixels.data[k+2]=rgb[2];
+          }
+          pixels.data[k+3]=255;
         }
       }
     }
@@ -359,7 +403,14 @@ globalThis.PlyView = (() => {
         occlusion*=1.-recess*depth*(contact+.12*min(1.,ends));
         float bounce=.965+.038*clamp(local.y/unit.y,0.,1.);
         if(shadowsOn) diffuse*=1.-.25*shadowCoverage(n,L);
-        gl_FragColor=vec4((surface*diffuse*bounce+vec3(1.,.98,.91)*spec)*occlusion,1.);
+        vec3 lit=(surface*diffuse*bounce+vec3(1.,.98,.91)*spec)*occlusion;
+        if(mat<-.5){
+          float strip=pow(max(0.,1.-abs(refl.y*.88+refl.x*.3-.20)),8.);
+          float rim=pow(1.-abs(dot(n,eye)),3.);
+          lit=surface*(.52+.26*max(n.y,0.)+.14*max(n.x,0.)+.20*strip)+vec3(.09+.18*strip+.11*rim);
+          if(shadowsOn)lit*=1.-.16*shadowCoverage(n,L);
+        }
+        gl_FragColor=vec4(lit,1.);
       }`;
 
     function shader(type, src) {
@@ -492,6 +543,7 @@ globalThis.PlyView = (() => {
 
   function create(canvas, background, overlay, onMaterialsChanged) {
     let engine;
+    const softwareMaps={};
     try {
       engine = gpu(canvas);
     } catch (e) {
@@ -517,6 +569,12 @@ globalThis.PlyView = (() => {
           bitmap.getContext('2d').drawImage(picture,0,0,bitmap.width,bitmap.height);
         }
         materialImages[kind] = bitmap;
+        if(!engine){
+          const copy=document.createElement('canvas');
+          copy.width=bitmap.width;copy.height=bitmap.height;
+          const raster=copy.getContext('2d');raster.drawImage(bitmap,0,0);
+          try{softwareMaps[kind]=raster.getImageData(0,0,copy.width,copy.height);}catch{/* Local file preview can restrict pixel reads. */}
+        }
         try { engine?.setMaterial(kind,bitmap); }
         catch(error) { if(location.protocol !== 'file:') throw error; }
         canvas.dataset[kind === 1 ? 'facePixels' : 'edgePixels'] = String(bitmap.width);
@@ -524,7 +582,8 @@ globalThis.PlyView = (() => {
       };
       picture.src = filename;
     }
-    let model, source, construction, batches, isolated=false, selected = null, surface = null,
+    const released=new Set();
+    let model, source, construction, batches, isolated=false, selected = null, surface = null, joint='module',
       scene = 'studio',
       amount = .6;
     const pose = {
@@ -564,16 +623,8 @@ globalThis.PlyView = (() => {
       });
       else {
         const ctx = context(canvas);
-        const layers = batches.flatMap(batch => batch.kit.instances.map(offset => ({
-          batch,
-          offset
-        })));
-        layers.sort((a, b) => dot(a.offset, f.eye) - dot(b.offset, f.eye));
-        for (const {
-            batch,
-            offset
-          }
-          of layers) painter(ctx, batch.polys, f, [offset]);
+        const layers=batches.flatMap(batch=>batch.kit.instances.map(offset=>({polys:batch.polys,offset})));
+        drawDiagram(ctx,[],f,layers,ratio,softwareMaps);
       }
       const info = context(overlay);
       if (surface) StudioScene.surfaceMarker(info,model,f,surface);
@@ -617,7 +668,11 @@ globalThis.PlyView = (() => {
 
     function rebuild() {
       if (!source) return;
-      model = scene === 'assembly' ? StudioScene.exploded(source, surface?.id ?? selected?.id, amount) : source;
+      model = scene === 'assembly' ? StudioScene.exploded(source, surface?.id ?? selected?.id, amount) : StudioScene.releasedModel(source,released);
+      if(scene==='assembly'&&joint!=='module'){
+        const mod=source.modulesList.find(m=>m.id===model.modulesList[0].id);
+        model=StudioScene.jointSample(source,mod,construction.plans.get(mod.kit),joint,amount)??model;
+      }
       if(isolated && surface){
         const mod=source.modulesList.find(m=>m.id===surface.id);
         const p=mod?.kit.pieces.find(p=>p.panel===surface.panel);
@@ -660,9 +715,11 @@ globalThis.PlyView = (() => {
       }
       let total = 0;
       batches = kits.map(kit => {
-        const original=scene==='assembly'?source.modulesList.find(m=>m.id===model.modulesList[0].id).kit:kit;
-        const fittings=construction.issues.length?[]:construction.plans.get(original)?.fittings;
-        const polys = mesh({...kit,fittings}),
+        const original=scene==='assembly'?source.modulesList.find(m=>m.id===model.modulesList[0].id).kit:(kit.sourceKit??kit);
+        const plan=kit.plan??construction.plans.get(original);
+        const spread=scene==='assembly'?amount:0;
+        const holes=spread?plan?.holes:plan?.holes.filter(h=>h.type==='cup');
+        const polys = mesh({...kit,holes,fittings:plan?.fittings,spread,showDowels:spread>0}),
           count = polys.reduce((n, p) => n + (p.points.length - 2) * 3, 0);
         const batch = {
           kit: {
@@ -680,8 +737,26 @@ globalThis.PlyView = (() => {
     return {
       pose,
       draw,
+      setJoint(key){joint=key;rebuild();},
+      hasHinge(id){
+        const mod=source.modulesList.find(m=>m.id===id)??source.modulesList[0];
+        return construction.plans.get(mod.kit).fittings.some(f=>f.style==='hinge');
+      },
+      isReleased(id,bay){return released.has(id+'.front'+bay);},
+      pressDoor(id,bay){
+        const mod=source.modulesList.find(m=>m.id===id);
+        if(!mod?.bays[bay]?.closed||isolated||scene==='assembly')return;
+        const key=id+'.front'+bay;
+        if(released.has(key))released.delete(key);else released.add(key);
+        rebuild();
+      },
+      latchAll(){if(released.size){released.clear();rebuild();}},
       setModel(m) {
         source = m;
+        for(const key of released){
+          const [id,bay]=key.split('.front');
+          if(!m.modulesList.find(mod=>mod.id===id)?.bays[Number(bay)]?.closed)released.delete(key);
+        }
         construction=PlyJoinery.designPlan(m);
         rebuild();
       },

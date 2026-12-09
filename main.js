@@ -66,7 +66,7 @@
     redo = [];
   let viewMode = '3d';
   let surfaceSelection = null;
-  let cabinetPose=null, inspectedFace='';
+  let cabinetPose=null, inspectedFace='', modulePose=null;
   const view = PlyView.create($('furniture'), $('shadow'), $('guides'), draw),
     pose = view.pose;
 
@@ -329,7 +329,7 @@
     $('finish-fronts').setAttribute('aria-pressed',String(!active));
     for(const id of ['pick-surface','finish-surface'])$(id).setAttribute('aria-pressed',String(active));
     $('interaction-hint').textContent=active?'Click a panel face · Drag to orbit':
-      sceneMode==='assembly'?'Click a part · Drag to orbit':'Click a bay · Drag to orbit';
+      sceneMode==='assembly'?'Click a part · Drag to orbit':'Press a door · Drag to orbit';
     let current=state.finish, label=finishes[current][0];
     if(active) {
       const s=surfaceSelection, mod=model.modulesList.find(m=>m.id===s.id) || model.modulesList[0];
@@ -385,6 +385,7 @@
   function selectBay(s, focus = false) {
     selected = s;
     view.setSelection(s);
+    if(model)refreshJoints();
     bayUI();
     draw();
     if (focus && s) {
@@ -413,6 +414,12 @@
   }
   for (const [key, [name]] of Object.entries(finishes)) $('bay-finish').add(new Option(name, key));
   $('bay-closed').onchange = () => editBay('closed', $('bay-closed').checked);
+  function pressSelectedDoor(){
+    if(!selected)return;
+    view.pressDoor(selected.id,selected.bay);
+    bayUI();draw();
+  }
+  $('press-door').onclick=pressSelectedDoor;
   $('bay-finish').onchange = () => editBay('finish', $('bay-finish').value);
   $('bay-shelves').onchange = () => editBay('shelves', Number($('bay-shelves').value));
   $('clear-bay').onclick = () => selectBay(null);
@@ -459,6 +466,10 @@
     $('bay-title').textContent = (model.modules > 1 ? 'Module ' + (index + 1) + ' · ' : '') + 'Bay ' + (
       selected.bay + 1);
     $('bay-closed').checked = bay.closed;
+    $('latch-row').hidden=!bay.closed||sceneMode==='assembly';
+    const released=view.isReleased(selected.id,selected.bay);
+    $('latch-state').textContent=released?'Door released':'Door latched';
+    $('press-door').textContent=released?'Press to latch':'Press to release';
     const frontFaces=state.surfaces[selected.id+'.front'+selected.bay] || {};
     $('inherit-bay').disabled = !Object.hasOwn(state.edits, selectionKey(selected)) && !frontFaces.zp && !frontFaces.zn;
     $('bay-finish').value = frontFaces.zp ?? state.frontFacing ?? bay.finish;
@@ -492,6 +503,7 @@
     $('redo').disabled = !redo.length;
     model = build(state);
     view.setModel(model);
+    refreshJoints();
     bayUI();
     finishUI();
     if (sceneMode === 'assembly') $('part-info').textContent = 'Select a part to inspect';
@@ -527,6 +539,7 @@
   $('undo').onclick = () => travel(undo, redo);
   $('redo').onclick = () => travel(redo, undo);
   $('reset').onclick = () => {
+    view.latchAll();
     pickSurface(null);
     selectBay(null);
     update(presets.sideboard);
@@ -563,13 +576,14 @@
 
   function sceneUI() {
     endIsolation();
+    if(sceneMode!=='assembly'&&modulePose)setJoint('module');
     area.dataset.scene=sceneMode;
     $('scene-mode').value=sceneMode;
     for(const button of document.querySelectorAll('[data-mode]'))
       button.setAttribute('aria-pressed',String(button.dataset.mode === sceneMode));
     $('assembly-tools').hidden = sceneMode !== 'assembly';
     $('interaction-hint').textContent = sceneMode === 'assembly' ? 'Click a part · Drag to orbit' :
-      'Click a bay · Drag to orbit';
+      'Press a door · Drag to orbit';
     $('part-info').textContent = 'Select a part to inspect';
     $('dimensions').disabled = sceneMode === 'assembly';
     if (sceneMode === 'room') {
@@ -579,9 +593,32 @@
       cameraUI();
     }
     view.setScene(sceneMode, spread);
+    refreshJoints();
+    bayUI();
     finishUI();
     draw();
   }
+  function setJoint(key){
+    if(key==='module'&&modulePose){
+      Object.assign(pose,modulePose);modulePose=null;
+    }else if(key!=='module'){
+      modulePose??={...pose};
+      Object.assign(pose,key==='hinge'?{yaw:2.45,pitch:.24,zoom:1.12}:{yaw:.60,pitch:.35,zoom:1.08});
+    }
+    $('joint-inspect').value=key;
+    view.setJoint(key);
+    viewMode='3d';cameraUI();
+    $('part-info').textContent=key==='hinge'?'Cup and clip arm · Cabinet mounting plate':
+      key==='frame'?'Countersunk clearance hole · Mating edge pilot':'Select a part to inspect';
+    draw();
+  }
+  function refreshJoints(){
+    const chooser=$('joint-inspect');
+    const available=view.hasHinge(surfaceSelection?.id??selected?.id);
+    chooser.querySelector('[value=hinge]').disabled=!available;
+    if(chooser.value==='hinge'&&!available)setJoint('module');
+  }
+  $('joint-inspect').onchange=e=>setJoint(e.target.value);
   $('scene-mode').onchange = () => {
     sceneMode = $('scene-mode').value;
     sceneUI();
@@ -638,10 +675,13 @@
         $('part-info').textContent = p ? p.label + ' · ' + (p.round ? 'Ø' + p.sx + ' × ' + p.sy : Plybox
             .partSize(p).join(' × ')) + ' mm · ' + row.spec.description +
           ' · ' + quantity + ' in design' : 'Select a part to inspect';
-      } else if(hit?.id) selectBay({id:hit.id,bay:hit.bay},true);
-      else {
+      } else {
         const part=view.hit(x,y,true);
-        if(part?.part?.panel)pickPanelFace(part);
+        if(part?.part?.label==='Front'&&part.face==='zp'){
+          selectBay({id:part.id,bay:Number(part.part.panel.slice(5))},true);
+          pressSelectedDoor();
+        }else if(hit?.id)selectBay({id:hit.id,bay:hit.bay},true);
+        else if(part?.part?.panel)pickPanelFace(part);
         else selectBay(null);
       }
     }
@@ -697,6 +737,7 @@
   });
 
   function loadDesign(p) {
+    view.latchAll();
     pickSurface(null);
     selectBay(null);
     update(normalise(p));
@@ -866,7 +907,7 @@
     }
     wrap.append(table);
     body.append(wrap, node('p',
-      'Cabinet dimensions include feet and exclude projecting pulls. Shelf widths include 3 mm fitting clearance. Open Joints and fixings for hardware and panel drilling maps.',
+      'Cabinet dimensions include feet. Shelf widths include 3 mm fitting clearance. Open Joints and fixings for hardware and panel drilling maps.',
       'muted spec-note'));
     const actions = node('div', undefined, 'dialog-actions');
     actions.append(button('Download CSV', () => download(csv.map(r => r.join(',')).join('\r\n'),
@@ -911,4 +952,13 @@
   });
   sync();
   cameraUI();
+  const inspect=new URLSearchParams(location.search).get('inspect');
+  if(inspect==='frame'||inspect==='hinge'){
+    if(inspect==='hinge'){
+      const mod=model.modulesList.find(m=>view.hasHinge(m.id));
+      if(mod)selectBay({id:mod.id,bay:mod.bays.findIndex(b=>b.closed)});
+    }
+    sceneMode='assembly';sceneUI();
+    if(inspect==='frame'||view.hasHinge(selected?.id))setJoint(inspect);
+  }
 })();

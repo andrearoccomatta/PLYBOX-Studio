@@ -523,7 +523,7 @@ select,
 .finish-scope button[aria-pressed=true] {background:#fffefa;box-shadow:0 1px 3px #332e221c}
 #surface-controls {margin-bottom:14px}
 #surface-controls select {max-width:73%}
-#finish-panel [hidden] {display:none}
+#finish-panel [hidden], #latch-row[hidden] {display:none}
 #restore-face {padding:7px 0 0;margin-top:6px;font-size:12px}
 #pick-surface {border:1px solid var(--line);border-radius:5px;font-size:11px;padding:5px 8px}
 #pick-surface[aria-pressed=true] {background:#33362d;color:#fff}

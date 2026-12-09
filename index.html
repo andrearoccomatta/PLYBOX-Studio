@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
   <title>PLYBOX — Furniture Studio</title>
-  <link rel="stylesheet" href="styles.css?v=9">
-  <script defer src="model.js?v=9"></script>
-  <script defer src="joinery.js?v=9"></script>
-  <script defer src="scene.js?v=9"></script>
+  <link rel="stylesheet" href="styles.css?v=11">
+  <script defer src="model.js?v=11"></script>
+  <script defer src="joinery.js?v=11"></script>
+  <script defer src="scene.js?v=11"></script>
+  <script defer src="fabrication.js?v=11"></script>
   <link rel="preload" as="image" href="plywood-face-1k.webp">
-  <script defer src="renderer.js?v=9"></script>
+  <script defer src="renderer.js?v=11"></script>
   <script defer src="drawing.js?v=5"></script>
-  <script defer src="workshop.js?v=10"></script>
-  <script defer src="kit.js?v=9"></script>
-  <script defer src="main.js?v=9"></script>
+  <script defer src="workshop.js?v=11"></script>
+  <script defer src="kit.js?v=11"></script>
+  <script defer src="main.js?v=11"></script>
 </head>
 <body>
   <header class="topbar">
@@ -48,7 +49,9 @@
         aria-label="Furniture model. Drag or use arrow keys to orbit. Use plus and minus to zoom.">
         <canvas id="shadow"></canvas><canvas id="furniture"></canvas><canvas id="guides"></canvas>
       </div>
-      <div id="assembly-tools" hidden><label>Explode <input type="range" id="spread" min="0" max="100"
+      <div id="assembly-tools" hidden><label>Inspect <select id="joint-inspect"><option value="module">Whole module</option>
+          <option value="frame">Frame screw</option><option value="hinge">Door hinge</option></select></label>
+        <label>Explode <input type="range" id="spread" min="0" max="100"
             value="60"></label><span id="part-info" aria-live="polite">Select a part to inspect</span></div>
       <div class="view-tools">
         <div class="view-select"><button id="view-3d" aria-pressed="true"><i
@@ -61,7 +64,7 @@
             aria-label="Show dimensions" aria-pressed="false"><i data-icon="ruler"></i></button></div>
       </div>
       <div class="stage-foot"><span id="view-name">Perspective</span><button id="pick-surface" aria-pressed="false">Pick a face</button><span><i data-icon="orbit"></i> <span
-            id="interaction-hint">Click a bay · Drag to orbit</span></span></div>
+            id="interaction-hint">Press a door · Drag to orbit</span></span></div>
     </section>
     <aside class="inspector" aria-label="Design settings">
       <div class="inspector-head">
@@ -79,6 +82,8 @@
               aria-label="Deselect bay">×</button>
           </div>
           <label class="row">Front panel<input id="bay-closed" type="checkbox" class="switch"></label>
+          <div class="row" id="latch-row"><span id="latch-state" aria-live="polite">Door latched</span>
+            <button type="button" class="quiet bordered" id="press-door">Press to release</button></div>
           <label class="row">Front finish<select id="bay-finish"></select></label>
           <label class="row">Shelves<select id="bay-shelves"></select></label>
           <button id="inherit-bay" class="quiet">Use design defaults</button>
@@ -140,7 +145,7 @@
           specification <span>↗</span></button></div>
     </aside>
     <section class="readout" aria-label="Overall design dimensions">
-      <div class="readout-title"><i data-icon="ruler"></i><strong>Cabinet size</strong><small>With feet, excluding pulls</small></div>
+      <div class="readout-title"><i data-icon="ruler"></i><strong>Cabinet size</strong><small>Including feet</small></div>
       <div><small>Width</small><b id="total-w"></b></div>
       <div><small>Height</small><b id="total-h"></b></div>
       <div><small>Depth</small><b id="total-d"></b></div>

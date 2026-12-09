@@ -163,7 +163,7 @@ globalThis.PlyKit = (() => {
         select.onchange=()=>{selectedId=select.value;stage=0;content.replaceChildren();sequence();};
         label.append(select);content.append(label);
       }
-      const pieces=module.kit.pieces;
+      const pieces=module.kit.pieces,plan=construction.plans.get(module.kit);
       const stages=[
         ['Lay out the base',p=>p.round||(p.label==='Top / base' && p.y < model.unit[1]/2+20)],
         ['Position the uprights',p=>p.label==='Side'||p.label==='Divider'],
@@ -175,11 +175,11 @@ globalThis.PlyKit = (() => {
       const detailed=construction.issues.length===0;
       const tasks={
         'Lay out the base':'Have the workshop cut, label and predrill each part from the panel maps. Trial a connector and a foot insert in an offcut. Lay the base upside down on padding, seat the inserts, then screw the feet on through their recessed centres.',
-        'Position the uprights':'Turn the assembly onto its back edge on padding so you can reach the base screws. Align each upright with its marked holes. Start the Confirmats with a 4 mm hex key and leave them lightly snug.',
-        'Position the back':'Slip the full back between the sides. Start the side-to-back and base-to-back connectors. Support the loose frame during this step.',
-        'Close the frame':'Seat the top on the uprights and back. Start every connector, compare the two front diagonals, then tighten evenly by hand. Stand the cabinet on its feet and check for rocking.',
+        'Position the uprights':'Work with the front edges on padding and the rear edges accessible. Support the uprights and start their connectors from the underside of the base using a 4 mm hex key.',
+        'Position the back':'Lay the full-width back across the rear edges of the sides and dividers. Register its bottom edge on the base. Start the rear screws loosely to leave room to square the cabinet.',
+        'Close the frame':'Seat the two locating dowels in each upright. Fit the top over them, start one top screw per upright and compare both front diagonals. Tighten the top, base and rear screws by hand. Stand the cabinet on its feet and check for rocking.',
         'Add the shelves':'Push four stopped pins into the marked faces for each shelf. Slide the shelf in and check all four bearings make contact.',
-        'Position the fronts':'Fit the cups and plates with the matched Blum jig, clip on the left-hung doors, attach the knobs and adjust the reveals. Open each door fully and check shelf and hinge clearance.'
+        'Position the fronts':'Fit the unsprung hinges and clip on each door. Fit the magnetic TIP-ON under the top on the opposite side and transfer its catch plate to the rear of the door. Adjust the gap, then press to latch and press again to release.'
       };
       content.append(el('p',detailed?'Workshop prototype · predrilled 18 mm plywood. Use the Drilling map for hole positions.':'Layout preview · '+construction.issues.join(' '),'kit-caption'));
       const ctxCanvas=el('canvas');ctxCanvas.className='build-diagram';ctxCanvas.width=1200;ctxCanvas.height=600;ctxCanvas.setAttribute('role','img');
@@ -193,7 +193,8 @@ globalThis.PlyKit = (() => {
         const visible=stages.slice(0,stage+1).flatMap(s=>s.parts);
         const polys=visible.flatMap(part=>{
           const colour=active.has(part)?[.78,.31,.19]:[.78,.76,.70];
-          return PlyView.mesh({pieces:[part]}).map(poly=>({...poly,kind:0,colour}));
+          const holes=plan.holes.filter(h=>h.panel===part.panel),fittings=plan.fittings.filter(f=>f.owner===part.panel);
+          return PlyView.mesh({pieces:[part],holes,fittings}).map(poly=>poly.detail?poly:{...poly,kind:0,colour});
         });
         const [width,height,depth]=model.unit;
         const f=PlyView.frame({width,height:height+20,depth},ctxCanvas.width,ctxCanvas.height,{yaw:.5,pitch:.29,zoom:.98});

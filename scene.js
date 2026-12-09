@@ -1,5 +1,30 @@
 /* View-only geometry and picking. Drawings always use the assembled design. */
 globalThis.StudioScene = (() => {
+  // Rotate around the vertical hinge line. The magnetic plunger acts at the catch.
+  function swing(point,angle,pivot=[0,0,0]) {
+    const dx=point[0]-pivot[0],dz=point[2]-pivot[2],c=Math.cos(angle),s=Math.sin(angle);
+    return [pivot[0]+dx*c-dz*s,point[1],pivot[2]+dx*s+dz*c];
+  }
+  function hingeLine(p) {return [p.x-p.sx/2,p.y,p.z+p.sz/2];}
+  function releasedModel(source,released) {
+    if(!released.size)return source;
+    const groups=new Map();
+    const modulesList=source.modulesList.map(mod=>{
+      const fronts=mod.kit.pieces.filter(p=>p.label==='Front'&&released.has(mod.id+'.'+p.panel));
+      const key=mod.kit.index+':'+fronts.map(p=>p.panel).join(',');
+      if(!groups.has(key)){
+        const pieces=mod.kit.pieces.map(p=>{
+          if(!fronts.includes(p))return p;
+          const arm=p.sx-Math.min(42,p.sx/2);
+          return {...p,swing:Math.asin(Math.min(.48,38/arm))};
+        });
+        groups.set(key,{...mod.kit,sourceKit:mod.kit,pieces,instances:[]});
+      }
+      const kit=groups.get(key);kit.instances.push(mod.offset);
+      return {...mod,kit};
+    });
+    return {...source,modulesList,kits:[...groups.values()]};
+  }
   function slab(origin, direction, centre, size) {
     let front = -Infinity,
       back = Infinity,
@@ -40,10 +65,13 @@ globalThis.StudioScene = (() => {
       const [X, Y, Z] = mod.offset, [W, H, D, T] = model.unit;
       if (assembly) {
         for (const p of mod.kit.pieces) {
-          const m = slab(origin, dir, [X + p.x, Y + p.y, Z + p.z], [p.sx, p.sy, p.sz]);
+          const local=[origin[0]-X,origin[1]-Y,origin[2]-Z];
+          const ray=p.swing?swing(dir,-p.swing):dir;
+          const eye=p.swing?swing(local,-p.swing,hingeLine(p)):local;
+          const m = slab(eye,ray,[p.x,p.y,p.z],[p.sx,p.sy,p.sz]);
           if (m && (!hit || m.front < hit.dist)) hit = {
             dist: m.front,
-            part: p, id:mod.id, face:'xyz'[m.axis]+(dir[m.axis]<0?'p':'n')
+            part: p, id:mod.id, face:'xyz'[m.axis]+(ray[m.axis]<0?'p':'n')
           };
         }
         continue;
@@ -127,6 +155,40 @@ globalThis.StudioScene = (() => {
     };
   }
 
+  // Crop actual panels around one joint for inspection. Local offsets are rebased
+  // onto the cropped pieces before they separate, keeping both drill axes aligned.
+  function jointSample(model,mod,plan,kind,amount) {
+    const frame=kind==='frame';
+    const fitting=frame?plan.fittings.find(f=>f.style==='connector'&&f.owner==='top'&&
+      plan.holes.some(h=>h.panel==='top'&&h.type==='connector'&&h.mate.startsWith('divider')&&Math.abs(h.offset[0]-f.offset[0])<.01))
+      ??plan.fittings.find(f=>f.style==='connector'&&f.owner==='top'):plan.fittings.find(f=>f.style==='hinge');
+    if(!fitting)return null;
+    const source=mod.kit.pieces.find(p=>p.panel===fitting.owner);
+    const position=(p,offset)=>offset.map((v,i)=>v+[p.x,p.y,p.z][i]);
+    const anchor=position(source,fitting.offset), primary=plan.holes.find(h=>h.panel===source.panel&&
+      h.type===(frame?'connector':'cup')&&h.offset.every((v,i)=>Math.abs(v-fitting.offset[i])<.001));
+    const names=[source.panel,primary.mate],pieces=[],holes=[],fittings=[];
+    const extent=frame?[48,56,43]:[54,43,56];
+    for(const name of names){
+      const p=mod.kit.pieces.find(p=>p.panel===name),pc=[p.x,p.y,p.z],size=[p.sx,p.sy,p.sz];
+      const lo=pc.map((v,i)=>Math.max(v-size[i]/2,anchor[i]-extent[i]));
+      const hi=pc.map((v,i)=>Math.min(v+size[i]/2,anchor[i]+extent[i]));
+      const centre=hi.map((v,i)=>(v+lo[i])/2),[sx,sy,sz]=hi.map((v,i)=>v-lo[i]);
+      const shift=name===source.panel?(frame?[0,amount*28,0]:[amount*18,0,amount*54]):[0,0,0];
+      const [x,y,z]=centre.map((v,i)=>v-anchor[i]+shift[i]+(i===1?(frame?68:47):0));
+      pieces.push({...p,x,y,z,sx,sy,sz,grainOffset:PlyView.grainOffset(p)});
+      const near=item=>position(p,item.offset).every((v,i)=>v>=lo[i]-.01&&v<=hi[i]+.01);
+      const rebase=item=>({...item,offset:position(p,item.offset).map((v,i)=>v-centre[i])});
+      holes.push(...plan.holes.filter(h=>h.panel===name&&near(h)&&
+        (frame?['connector','pilot']:['cup','plate']).includes(h.type)).map(rebase));
+      fittings.push(...plan.fittings.filter(f=>f.owner===name&&near(f)&&
+        (frame?f.style==='connector':['hinge','plate'].includes(f.style))).map(rebase));
+    }
+    const instances=[[0,0,0]],kit={pieces,instances,index:0,plan:{holes,fittings}};
+    return {...model,pieces,kits:[kit],instances,modulesList:[{...mod,kit,offset:instances[0]}],
+      width:frame?110:136,height:frame?164:100,depth:frame?100:175};
+  }
+
   function outline(ctx, m, f, selection) {
     if (!selection || f.eye[2] < .001) return;
     const mod = m.modulesList.find(v => v.id === selection.id);
@@ -163,9 +225,12 @@ globalThis.StudioScene = (() => {
     const p=mod?.kit.pieces.find(part=>part.panel===selection.panel);
     if (!p) return;
     const axis='xyz'.indexOf(selection.face[0]), sign=selection.face[1]==='p'?1:-1;
-    if (f.eye[axis]*sign<=.001) return;
-    const centre=[p.x,p.y,p.z].map((v,i)=>v+mod.offset[i]);
+    const eye=p.swing?swing(f.eye,-p.swing):f.eye;
+    if (eye[axis]*sign<=.001) return;
+    let centre=[p.x,p.y,p.z];
     centre[axis]+=[p.sx,p.sy,p.sz][axis]*sign/2;
+    if(p.swing)centre=swing(centre,p.swing,hingeLine(p));
+    centre=centre.map((v,i)=>v+mod.offset[i]);
     const [x,y]=f.project(centre), box=ctx.canvas.getBoundingClientRect();
     const hit=pick(model,f,box.width,box.height,x,y,true);
     if(hit?.id!==mod.id || hit.part!==p || hit.face!==selection.face)return;
@@ -270,6 +335,7 @@ globalThis.StudioScene = (() => {
       }
   }
   return {
+    swing,hingeLine,releasedModel,jointSample,
     pick,
     exploded,
     outline,

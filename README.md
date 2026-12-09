@@ -23,18 +23,18 @@ Choose **Individual face** and click a broad face on the model, or select its mo
 
 Select a bay on the front of the model to edit its front, finish and shelf count. Repeated modules can have different layouts. The bay selector in Construction provides keyboard access and reaches modules behind the front row. Whole-design finish, front layout and shelving controls apply across all modules.
 
-Room view includes a 100 mm skirting board, floorboards and a pair of A5 books on modules large enough to hold them. Assembly isolates the selected module (the first by default). Move the Explode slider and select a part for its nominal size, material and quantity across the design. Separation is illustrative.
+Room view includes a 100 mm skirting board, floorboards and a pair of A5 books on modules large enough to hold them. Assembly isolates the selected module (the first by default). Move the Explode slider and select a part for its nominal size, material and quantity across the design. Use **Inspect → Frame screw** or **Door hinge** for a cropped view of that joint. The clearance hole, countersink, receiving pilot and hinge cup are cut into the 3D panels at their drilling-map coordinates. The slider separates the parts along the fixing axis in the frame close-up.
 
 In Studio and Assembly, orbit above or below the model or use **Underside**. From Room, that button moves to Studio so the floor clears the view. To examine a concealed veneer, choose **Individual face**, select the panel and its lower face and choose **Inspect this face**. **Show whole cabinet** restores the previous cabinet camera.
 
 ## Low cabinet workshop detail
 
-**Construction → Joints and fixings** opens the illustrated joints, hardware counts and editable GBP allowances. The current prototype covers independent floor-standing, backed, 18 mm plywood cabinets 300–1800 mm wide, 300–750 mm high and 250–600 mm deep. Studio also checks shelf-to-hinge clearance. Other configurations have a layout preview and identify which details need development.
+**Construction → Joints and fixings** opens the illustrated joints, hardware counts and editable GBP allowances. The current prototype covers independent floor-standing, backed, 18 mm plywood cabinets 300–1800 mm wide, 300–750 mm high and 250–600 mm deep. Studio also checks shelf-to-hinge clearance. Fittings stay visible across the full size range. Other configurations have a layout preview and identify which details need development.
 
-- The top and base fasten into upright and back edges with 7 × 50 mm Confirmats. The full back also screws to both sides.
+- The top has one 7 × 50 mm Confirmat on the centreline of each upright. Two concealed 8 × 30 mm beech dowels locate the top on each upright. The base screws up into the uprights. The full-width back fits between the caps and screws into the rear edges of both sides and each divider. The outside side faces are clear.
 - Removable shelves have 1.5 mm fitting clearance each side and four stopped steel pins. The holes are staggered on opposite faces of shared dividers.
 - Each 38 × 20 mm foot screws into an M6 insert from below. Gauge the button-head screw against the actual recessed seat before ordering the full batch.
-- Doors have a 3 mm perimeter reveal, a 5 mm setback and a bolt-through knob. The drilling map gives cup centres for left-hung inset hinges. Plate screw positions are transferred using the mating hinge and jig.
+- Doors have a 3 mm perimeter reveal, a 5 mm setback and a concealed magnetic push latch with a screw-on catch plate. The drilling map gives cup centres for left-hung unsprung Blum inset hinges. Plate screw positions are transferred using the mating hinge and jig. Press a door in Studio or Room to test the latch. Each door releases independently. The rear catch plate and the long TIP-ON adapter are located from the mounted hardware.
 
 **Drilling map** gives face-relative dimensions and operations for individual panels, with a whole-design CSV for the workshop. **Build sequence** shows the installation order. **Print workshop pack** combines the cut lists, finish pairs, hardware quantities, joint sections and drilling coordinates for the current design. Hardware references are linked in the bill. The sheet planner compares prefinished stock with using one unfinished stock and colouring it after cutting. Wide backs run their face grain along the cabinet width. The allowances exclude labour, shipping and site-specific wall fixings.
 

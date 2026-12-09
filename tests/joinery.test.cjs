@@ -2,15 +2,17 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 require('../model.js');
 require('../joinery.js');
+require('../fabrication.js');
 require('../renderer.js');
 
 test('sideboard fittings are counted from actual panel joints and feet',()=>{
   const m=Plybox.build(Plybox.presets.sideboard),{plans,counts,issues}=PlyJoinery.designPlan(m);
   assert.deepEqual(issues,[]);
-  assert.deepEqual(counts,{connector:32,foot:8,insert:8,bolt:8,pin:12,hinge:4,plate:4,hingeScrew:16,knob:2,restraint:1});
+  assert.deepEqual(counts,{connector:20,dowel:8,foot:8,insert:8,bolt:8,pin:12,hinge:4,plate:4,hingeScrew:16,latch:2,adapter:2,packer:2,adapterScrew:4,restraint:1});
   const {holes}=plans.get(m.kits[0]);
-  for(const [type,n] of [['pilot',32],['connector',32],['pin',12],['insert',8],['cup',4],['plate',4],['knob',2]])
+  for(const [type,n] of [['pilot',20],['connector',20],['dowelTop',8],['dowelPost',8],['pin',12],['insert',8],['cup',4],['plate',4],['adapter',2],['strike',2]])
     assert.equal(holes.filter(h=>h.type===type).length,n);
+  assert.ok(holes.filter(h=>h.panel.startsWith('front')).every(h=>h.face==='zn'));
 });
 
 test('the drilling maps fit each cut part and keep foot and frame fixings apart',()=>{
@@ -40,10 +42,50 @@ test('the reference sideboard back fits the plywood with grain along its long ed
   require('../kit.js');
   const model=Plybox.build({}),p=model.pieces.find(x=>x.panel==='back');
   assert.equal(Plybox.faceGrain(p),0);
-  assert.deepEqual(Plybox.partSize(p),[1224,444,18]);
+  assert.deepEqual(Plybox.partSize(p),[1260,444,18]);
   const layout=PlyKit.pack(model);
   assert.equal(layout.oversize.length,0);
   assert.equal(layout.batches.reduce((n,b)=>n+b.sheets.reduce((sum,s)=>sum+s.cuts.length,0),0),layout.panels);
+});
+
+test('preview keeps one centred top fixing per upright across all three size ranges',()=>{
+  const sizes=[100,249,250,299,300,600,601,750,751,1800,1801,2400];
+  for(const patch of [...['w','h','d'].flatMap(axis=>sizes.map(v=>({[axis]:v}))),
+    {w:100,h:100,d:100,t:30,back:false},{w:2400,h:2400,d:2400,t:12,ny:2}]){
+    const model=Plybox.build({...patch,front:'closed'}),kit=model.kits[0];
+    const {holes,fittings}=PlyJoinery.designPlan(model).plans.get(kit);
+    const posts=kit.pieces.filter(p=>p.label==='Side'||p.label==='Divider');
+    const top=kit.pieces.find(p=>p.panel==='top'),back=kit.pieces.find(p=>p.panel==='back');
+    const topHeads=fittings.filter(f=>f.style==='connector'&&f.owner==='top');
+    assert.equal(topHeads.length,posts.length);
+    for(const post of posts){
+      const head=topHeads.find(f=>Math.abs(top.x+f.offset[0]-post.x)<.001);
+      assert.ok(head&&head.axis===1&&head.sign===1);
+      assert.ok(Math.abs(top.z+head.offset[2]-post.z)<post.sz/2);
+      const sockets=holes.filter(h=>h.panel==='top'&&h.mate===post.panel&&h.type==='dowelTop');
+      const seats=holes.filter(h=>h.panel===post.panel&&h.type==='dowelPost');
+      assert.equal(sockets.length,2);assert.equal(seats.length,2);
+      sockets.forEach((op,i)=>assert.ok(Math.abs((top.z+top.sz/2-op.v)-(post.z+post.sz/2-seats[i].v))<.001));
+      if(back)assert.equal(back.z+back.sz/2,post.z-post.sz/2);
+    }
+    assert.ok(fittings.filter(f=>f.style==='connector').every(f=>['top','base','back'].includes(f.owner)));
+    assert.equal(fittings.filter(f=>f.style==='latch').length,model.cols);
+  }
+});
+
+test('pressing one door releases just its instance, and picking follows the moving face',()=>{
+  require('../scene.js');
+  const m=Plybox.build({nx:2,front:'closed'}),id=m.modulesList[1].id;
+  const preview=StudioScene.releasedModel(m,new Set([id+'.front0']));
+  const module=preview.modulesList[1],door=module.kit.pieces.find(p=>p.panel==='front0');
+  assert.ok(door.swing>0);
+  assert.equal(preview.modulesList[0].kit.pieces.find(p=>p.panel==='front0').swing,undefined);
+  assert.equal(module.kit.pieces.find(p=>p.panel==='front1').swing,undefined);
+  assert.equal(m.modulesList[1].kit.pieces.find(p=>p.panel==='front0').swing,undefined);
+  const at=StudioScene.swing([door.x,door.y,door.z+door.sz/2],door.swing,StudioScene.hingeLine(door));
+  const f=PlyView.frame(preview,900,560,{yaw:.4,pitch:.2,zoom:1});
+  const hit=StudioScene.pick(preview,f,900,560,...f.project(at.map((v,i)=>v+module.offset[i])),true);
+  assert.equal(hit.id,id);assert.equal(hit.face,'zp');assert.equal(hit.part,door);
 });
 
 test('bay edits, repeated modules and out-of-range construction',()=>{
@@ -64,4 +106,31 @@ test('negative-pitch framing and lower-face picking include the base',()=>{
   const hit=StudioScene.pick(m,f,640,420,...f.project([p.x,p.y-p.sy/2,p.z]),true);
   assert.equal(hit.part.panel,'base');assert.equal(hit.face,'yn');
   const foot=m.pieces.find(p=>p.round);assert.ok(PlyView.mesh({pieces:[foot]}).some(face=>face.normal[1]===-1));
+});
+
+test('the top has an open clearance bore and its upright has a 32 mm blind pilot on the same axis',()=>{
+  require('../scene.js');
+  const model=Plybox.build({}),mod=model.modulesList[0],plan=PlyJoinery.designPlan(model).plans.get(mod.kit);
+  const sample=StudioScene.jointSample(model,mod,plan,'frame',1),kit=sample.kits[0];
+  const [top,post]=kit.pieces;
+  const head=kit.plan.fittings.find(f=>f.style==='connector');
+  const x=top.x+head.offset[0],z=top.z+head.offset[2];
+  function heights(panel){
+    const polys=PlyView.mesh({pieces:[panel],holes:kit.plan.holes}),result=[];
+    for(const face of polys){
+      const a=face.points[0];
+      for(let i=1;i<face.points.length-1;i++){
+        const b=face.points[i],c=face.points[i+1],dx=b[0]-a[0],dz=b[2]-a[2],ex=c[0]-a[0],ez=c[2]-a[2];
+        const area=dx*ez-dz*ex;if(Math.abs(area)<1e-7)continue;
+        const u=((x-a[0])*ez-(z-a[2])*ex)/area,v=(dx*(z-a[2])-dz*(x-a[0]))/area;
+        if(u>=-1e-8&&v>=-1e-8&&u+v<=1+1e-8)result.push(a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));
+      }
+    }
+    return result;
+  }
+  assert.deepEqual(heights(top),[]);
+  assert.ok(Math.abs(Math.max(...heights(post))-(post.y+post.sy/2-32))<.001);
+  const hinge=StudioScene.jointSample(model,mod,plan,'hinge',1).kits[0];
+  assert.deepEqual(hinge.plan.fittings.map(f=>f.style),['hinge','plate']);
+  assert.equal(hinge.plan.holes.filter(h=>h.type==='cup').length,1);
 });

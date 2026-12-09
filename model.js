@@ -191,8 +191,9 @@ globalThis.Plybox = (() => {
       });
     }
     for (const y of [t / 2, h - t / 2]) add('Top / base', y<h/2?'base':'top', w / 2, y, d / 2, w, t, d);
-    for (const x of [t / 2, w - t / 2]) add('Side', x<w/2?'left':'right', x, h / 2, d / 2, t, inner, d);
-    if (p.back) add('Back', 'back', w / 2, h / 2, t / 2, w - 2 * t, inner, t);
+    // The full-width back laps every upright end and fits between the two caps.
+    for (const x of [t / 2, w - t / 2]) add('Side', x<w/2?'left':'right', x, h / 2, (d+rear)/2, t, inner, d-rear);
+    if (p.back) add('Back', 'back', w / 2, h / 2, t / 2, w, inner, t);
     for (const [c, bay] of bays.entries()) {
       const x = t + c * (bayWidth + t) + bayWidth / 2;
       if (c > 0) add('Divider', 'divider'+c, x - bayWidth / 2 - t / 2, h / 2, (d + rear) / 2, t, inner, d - rear);
