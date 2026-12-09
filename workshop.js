@@ -35,6 +35,7 @@ globalThis.PlyWorkshop = (() => {
     insert:['Screw-on feet','Install one M6 × 13 mm insert in the underside of the base at each marked centre. Pass an M6 button-head screw up through the steel seat of the foot. Select its length on the actual foot: target 8–10 mm of thread past the seat into the insert, with clearance at the end. The head must sit inside the recess.'],
     cup:['Inset doors','Hang each door on the left using two 71T3750 hinges and matching 0 mm plates. Use the rear cup centres and a Blum mounting jig, with the door 5 mm behind the cabinet front and 3 mm clearance all around. Transfer screw holes from the hardware. Fit the knob opposite the hinges, check the actual door weight against Blum’s chart, then test the swing with the shelves installed.']
   };
+  const applicableJoints=counts=>Object.keys(details).filter(k=>counts[k==='cup'?'hinge':k]);
   function jointDrawing(key) {
     const labels={
       connector:['Connector head','18 mm face panel','Ø5 edge pilot'],
@@ -60,7 +61,7 @@ globalThis.PlyWorkshop = (() => {
   function hardware(root,design,prices,sheetTotal,download,print){
     const custom=blocked(root,design.issues);
     const {counts}=design;
-    const detail=el('div'), choices=Object.keys(details).filter(k=>custom||counts[k]);
+    const detail=el('div'), choices=custom?Object.keys(details):applicableJoints(counts);
     function show(key) {
       detail.replaceChildren(jointDrawing(key),el('p',details[key][1],'kit-caption'));
     }
@@ -158,19 +159,27 @@ globalThis.PlyWorkshop = (() => {
     root.querySelector('.shop-print')?.remove();
     pack.append(el('h1',name),el('p','Workshop prototype · Cabinet '+[model.width,model.height,model.depth].join(' × ')+
       ' mm (W × H × D, including feet, excluding pulls) · '+model.modules+' module(s)'));
+    pack.append(PlyDrawing(model,name));
     pack.append(el('h2','Hardware for the whole design'));
     const bill=table(['Item','Qty','Budget each']);
     for(const [id,qty] of Object.entries(design.counts)){
       const row=bill.tBodies[0].insertRow();
       for(const v of [supplies[id][0],qty,Number.isFinite(prices[id])?money(prices[id]):'—'])row.insertCell().textContent=v;
     }
-    pack.append(bill,el('h2','Assembly'));
+    pack.append(bill);
+    if(Object.keys(design.counts).every(id=>Number.isFinite(prices[id])))
+      pack.append(el('p','Hardware allowance '+money(Object.entries(design.counts).reduce((total,[id,n])=>total+n*prices[id],0))+'. Plywood and machining are additional.'));
+    pack.append(el('h2','Assembly'));
     pack.append(el('p','Label the cut parts and mark their assembled front, bottom and left edges before drilling. Trial blind holes in offcuts. Fit the base inserts and feet, then fasten the uprights and back to the base. Fit the top, compare diagonals and tighten by hand. Install shelf pins, shelves, then doors. Secure each independent cabinet to the wall with suitable fixings.'));
-    for(const key of Object.keys(details).filter(k=>design.counts[k])){
+    pack.append(el('p','For predrilled parts, use a 4 mm hex key for the frame, the matching insert and foot drivers, a screwdriver, a square and a tape measure. For workshop preparation, use a matched Confirmat step bit, stopped blind-hole drills and the hinge jig.'));
+    for(const key of applicableJoints(design.counts)){
       const section=el('section',undefined,'print-joint');
       section.append(el('h3',details[key][0]),jointDrawing(key),el('p',details[key][1]));pack.append(section);
     }
     pack.append(el('p','Check the physical sample, tool access, hardware fit, stability and intended loads before manufacture. The hardware allowances exclude cutting, drilling, delivery and wall-specific fixings.'));
+    pack.append(el('h2','Drilling methods'));
+    for(const k of new Set([...design.plans.values()].flatMap(plan=>plan.holes.map(h=>h.type))))
+      pack.append(el('p',processes[k]+' — '+notes[k]));
     for(const kit of model.kits){
       const mods=model.modulesList.map((m,i)=>m.kit===kit?i+1:null).filter(n=>n!==null);
       pack.append(el('h2','Panel schedule · Module '+mods.join(', ')),el('p','Make one set per listed module. Dimensions are length along the face grain × width × thickness, in mm.'));
@@ -187,7 +196,7 @@ globalThis.PlyWorkshop = (() => {
         for(const face of new Set(ops.map(op=>op.face))){
           const layout=faceLayout(p,face);
           const side=el('section',undefined,'print-face');
-          side.append(el('strong',Plybox.faceNames[face]+(Plybox.broadFaces(p.grain).includes(face)?' face':' edge')));
+          side.append(el('strong',Plybox.panelName(p)+' · '+Plybox.faceNames[face]+(Plybox.broadFaces(p.grain).includes(face)?' face':' edge')));
           const positions=table(['Operation','U '+layout.u+' (mm)','V '+layout.v+' (mm)','Mate']);
           for(const op of ops.filter(op=>op.face===face)){
             const row=positions.tBodies[0].insertRow();
@@ -197,9 +206,6 @@ globalThis.PlyWorkshop = (() => {
         }
       }
     }
-    pack.append(el('h2','Drilling methods'));
-    for(const k of new Set([...design.plans.values()].flatMap(plan=>plan.holes.map(h=>h.type))))
-      pack.append(el('p',processes[k]+' — '+notes[k]));
     root.append(pack);window.print();
   }
   return {hardware,drilling,printPack};
