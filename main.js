@@ -191,7 +191,7 @@
     $('size-fields').append(row);
   }
   for (const [key, [name, colour]] of Object.entries(finishes)) {
-    const b = button('', () => surfaceSelection ? applySurface(key) : applyFrontFinish(key),
+    const b = button('', () => surfaceSelection ? applySurface(key) : applyPanelFinish(key),
       'swatch' + (key === 'birch' ? ' wood' : ''));
     b.title = name;
     b.setAttribute('aria-label', name);
@@ -244,14 +244,8 @@
     return s ? s.id + '.' + s.bay : '';
   }
 
-  function applyFrontFinish(frontFacing) {
-    const surfaces={...state.surfaces};
-    for(const [key,faces] of Object.entries(surfaces)) {
-      if(!Object.hasOwn(faces,'zp'))continue;
-      const remaining={...faces}; delete remaining.zp;
-      if(Object.keys(remaining).length)surfaces[key]=remaining;else delete surfaces[key];
-    }
-    update({frontFacing,surfaces});
+  function applyPanelFinish(finish) {
+    update({bodyFinish:finish, finish, frontFacing:null, surfaces:{}});
   }
   function clearFrontFaces(target,finish) {
     const surfaces={...state.surfaces}, remaining={...surfaces[target]};
@@ -270,8 +264,16 @@
   function defaultFace(p) {
     return p.panel==='left' ? 'xn' : 'xyz'[p.grain]+'p';
   }
+  function pickPanelFace(hit) {
+    if (!hit?.part?.panel) return;
+    if (!Plybox.broadFaces(hit.part.grain).includes(hit.face)) {
+      notify('Exposed plywood edge. Select a broad face to change its finish.');
+      return;
+    }
+    pickSurface({id:hit.id, panel:hit.part.panel, face:hit.face},true);
+  }
   function faceKeys(piece, face) {
-    return face==='both' ? ['xyz'[piece.grain]+'p','xyz'[piece.grain]+'n'] : [face];
+    return face==='both' ? Plybox.broadFaces(piece.grain) : [face];
   }
   function applySurface(finish) {
     const s=surfaceSelection, key=s.id+'.'+s.panel;
@@ -295,7 +297,7 @@
     $('front-scope-help').hidden=active;
     $('finish-fronts').setAttribute('aria-pressed',String(!active));
     for(const id of ['pick-surface','finish-surface'])$(id).setAttribute('aria-pressed',String(active));
-    $('interaction-hint').textContent=active?'Click a surface · Drag to orbit':
+    $('interaction-hint').textContent=active?'Click a panel face · Drag to orbit':
       sceneMode==='assembly'?'Click a part · Drag to orbit':'Click a bay · Drag to orbit';
     let current=state.finish, label=finishes[current][0];
     if(active) {
@@ -306,35 +308,31 @@
       $('surface-module').value=mod.id;
       const panels=mod.kit.pieces.filter(p=>p.panel);
       const part=panels.find(p=>p.panel===s.panel) || panels.find(p=>p.panel==='top');
-      if(part.panel!==s.panel){s.panel=part.panel; s.face=defaultFace(part);}
+      const broad=Plybox.broadFaces(part.grain);
+      if(part.panel!==s.panel || (s.face!=='both' && !broad.includes(s.face))){
+        s.panel=part.panel; s.face=defaultFace(part);
+      }
       $('surface-panel').replaceChildren(...panels.map(p=>new Option(Plybox.panelName(p),p.panel)));
       $('surface-panel').value=part.panel;
-      const broad=faceKeys(part,'both');
-      const faces=[...broad,...Plybox.directions.filter(k=>!broad.includes(k))];
-      $('surface-face').replaceChildren(...faces.map(k=>new Option(Plybox.faceNames[k]+
-        (broad.includes(k)?' face':' edge'),k)),new Option('Both broad faces','both'));
+      $('surface-face').replaceChildren(...broad.map(k=>new Option(Plybox.faceNames[k]+' face',k)),
+        new Option('Both broad faces','both'));
       $('surface-face').value=s.face;
       const keys=faceKeys(part,s.face), finishesHere=keys.map(k=>Plybox.faceFinish(part,k));
       current=finishesHere.every(v=>v===finishesHere[0])?finishesHere[0]:null;
-      label=current==='edge'?'Exposed plywood':current?finishes[current][0]:'Mixed finishes';
-      if(current==='edge')current='birch';
-      const birchLabel=broad.includes(s.face)||s.face==='both'?'Natural birch':'Exposed plywood';
-      $('finish-birch').title=birchLabel;$('finish-birch').setAttribute('aria-label',birchLabel);
+      label=current?finishes[current][0]:'Mixed finishes';
       $('restore-face').disabled=!keys.some(k=>Object.hasOwn(part.faces||{},k));
       view.setSurface({...s,face:s.face==='both'?defaultFace(part):s.face});
     }else{
-      const frontColours=new Set();
-      for(const kit of model.kits)for(const part of kit.pieces)if(part.panel){
-        const finish=Plybox.faceFinish(part,'zp');
-        frontColours.add(finish==='edge'?'birch':finish);
-      }
-      current=frontColours.size===1?[...frontColours][0]:null;
+      const colours=panelFinishes();
+      current=colours.length===1?colours[0]:null;
       label=current?finishes[current][0]:'Mixed finishes';
-      $('finish-birch').title=finishes.birch[0];$('finish-birch').setAttribute('aria-label',finishes.birch[0]);
       view.setSurface(null);
     }
     $('finish-label').textContent=label;
     for(const k of Object.keys(finishes))$('finish-'+k).setAttribute('aria-pressed',String(k===current));
+  }
+  function panelFinishes() {
+    return [...new Set(model.schedule.flatMap(row=>row.spec.stock))];
   }
   function startPicking(focus) {
     pickSurface({id:selected?.id || model.modulesList[0].id,panel:'top',face:'yp'},focus);
@@ -598,7 +596,7 @@
       const rect = area.getBoundingClientRect(),
         x=e.clientX-rect.left, y=e.clientY-rect.top, hit=view.hit(x,y,!!surfaceSelection);
       if(surfaceSelection) {
-        if(hit?.part?.panel)pickSurface({id:hit.id,panel:hit.part.panel,face:hit.face},true);
+        pickPanelFace(hit);
       } else if (sceneMode === 'assembly') {
         const p = hit?.part;
         const row = p && model.schedule.find(row=>row.key===p.scheduleKey);
@@ -609,7 +607,7 @@
       } else if(hit?.id) selectBay({id:hit.id,bay:hit.bay},true);
       else {
         const part=view.hit(x,y,true);
-        if(part?.part?.panel)pickSurface({id:part.id,panel:part.part.panel,face:part.face},true);
+        if(part?.part?.panel)pickPanelFace(part);
         else selectBay(null);
       }
     }
@@ -805,12 +803,10 @@
   $('schedule').onclick = () => {
     const body = dialog('Design specification'),
       intro = node('div', undefined, 'spec-intro');
-    const frontFinishes = model.modulesList.flatMap(m=>m.kit.pieces.filter(p=>p.label==='Front')
-      .map(p=>finishes[Plybox.faceFinish(p,'zp')][0]));
+    const faceFinishes = panelFinishes().map(key=>finishes[key][0]);
     intro.append(node('strong', state.name), node('p', [model.width, model.height, model.depth].join(
         ' × ') + ' mm overall · ' + model.modules + ' module' + (model.modules === 1 ? '' : 's') +
-      ' · ' + (frontFinishes.length ? [...new Set(frontFinishes)].join(' / ') + ' fronts' :
-        'Open front'), 'muted'));
+      ' · Panel finishes: ' + faceFinishes.join(' / '), 'muted'));
     body.append(intro);
     const drawing = PlyDrawing(model, state.name);
     body.append(drawing);

@@ -21,6 +21,7 @@ globalThis.Plybox = (() => {
     bayMask: 0,
     edits: {},
     surfaces: {},
+    bodyFinish: 'birch',
     frontFacing: null,
     back: true,
     shelves: true,
@@ -83,13 +84,17 @@ globalThis.Plybox = (() => {
     if (['mixed', 'open', 'closed', 'custom'].includes(raw.front)) p.front = raw.front;
     if (Number.isInteger(raw.bayMask)) p.bayMask = raw.bayMask & 31;
     if (Object.hasOwn(finishes, raw.finish)) p.finish = raw.finish;
+    if (Object.hasOwn(finishes, raw.bodyFinish)) p.bodyFinish = raw.bodyFinish;
+    // Older designs used a directional finish. Keep its effect on door and
+    // back veneers until the user chooses a new whole-design finish.
     if (Object.hasOwn(finishes, raw.frontFacing)) p.frontFacing = raw.frontFacing;
     p.surfaces = {};
     for (const [key, changes] of Object.entries(raw.surfaces || {})) {
       if (!/^[0-9]\.[0-9]\.[01]\.(top|base|left|right|back|divider[1-4]|front[0-4]|shelf[0-4]-[1-6])$/.test(key) ||
           !changes || typeof changes !== 'object') continue;
       const faces = {};
-      for (const face of directions) if (typeof changes[face] === 'string' && Object.hasOwn(finishes,changes[face]))
+      const panel=key.slice(key.lastIndexOf('.')+1);
+      for (const face of broadFaces(panelGrain(panel))) if (typeof changes[face] === 'string' && Object.hasOwn(finishes,changes[face]))
         faces[face] = changes[face];
       if (Object.keys(faces).length) p.surfaces[key] = faces;
     }
@@ -121,13 +126,19 @@ globalThis.Plybox = (() => {
 
   const directions = ['xp','xn','yp','yn','zp','zn'];
   const faceNames = {xp:'Right',xn:'Left',yp:'Upper',yn:'Lower',zp:'Front',zn:'Rear'};
+  function panelGrain(panel) {
+    if (panel==='back' || panel?.startsWith('front')) return 2;
+    if (panel==='left' || panel==='right' || panel?.startsWith('divider')) return 0;
+    return 1;
+  }
+  const broadFaces=grain=>directions.slice(grain*2,grain*2+2);
   function defaultFinish(piece, face) {
-    if (face === 'zp' && piece.frontFacing) return piece.frontFacing;
-    return face[0] === 'xyz'[piece.grain] ? piece.material : 'birch';
+    if (face[0] !== 'xyz'[piece.grain]) return 'edge';
+    return face === 'zp' && piece.frontFacing ? piece.frontFacing : piece.material;
   }
   function faceFinish(piece, face) {
-    const finish = piece.faces?.[face] ?? defaultFinish(piece,face);
-    return face[0] !== 'xyz'[piece.grain] && finish === 'birch' ? 'edge' : finish;
+    if (face[0] !== 'xyz'[piece.grain]) return 'edge';
+    return piece.faces?.[face] ?? defaultFinish(piece,face);
   }
   function panelName(piece) {
     const id = piece.panel;
@@ -145,11 +156,7 @@ globalThis.Plybox = (() => {
     const stock=[...new Set([front,reverse])].sort();
     const desc=front===reverse ? [finishes[front][0]] :
       [faceNames[a]+' face '+finishes[front][0],faceNames[b]+' face '+finishes[reverse][0]];
-    for(const face of directions.filter(f=>f[0]!==axis)){
-      const value=faceFinish(piece,face);
-      if(value!=='edge') desc.push(faceNames[face]+' edge '+finishes[value][0]);
-    }
-    return {stock,description:desc.join(' · '),key:directions.map(f=>faceFinish(piece,f)).join('/')};
+    return {stock,description:desc.join(' · '),key:front+'/'+reverse};
   }
 
   function makeKit(p, bays, surfaces) {
@@ -162,7 +169,7 @@ globalThis.Plybox = (() => {
     const bayWidth = (w - (bays.length + 1) * t) / bays.length;
     const pieces = [];
 
-    function add(label, panel, x, y, z, sx, sy, sz, grain, material = 'birch', round = false) {
+    function add(label, panel, x, y, z, sx, sy, sz, material = p.bodyFinish, round = false) {
       pieces.push({
         label,
         panel,
@@ -174,27 +181,27 @@ globalThis.Plybox = (() => {
         sx,
         sy,
         sz,
-        grain,
+        grain:panelGrain(panel),
         material,
         round
       });
     }
-    for (const y of [t / 2, h - t / 2]) add('Top / base', y<h/2?'base':'top', w / 2, y, d / 2, w, t, d, 1);
-    for (const x of [t / 2, w - t / 2]) add('Side', x<w/2?'left':'right', x, h / 2, d / 2, t, inner, d, 0);
-    if (p.back) add('Back', 'back', w / 2, h / 2, t / 2, w - 2 * t, inner, t, 2);
+    for (const y of [t / 2, h - t / 2]) add('Top / base', y<h/2?'base':'top', w / 2, y, d / 2, w, t, d);
+    for (const x of [t / 2, w - t / 2]) add('Side', x<w/2?'left':'right', x, h / 2, d / 2, t, inner, d);
+    if (p.back) add('Back', 'back', w / 2, h / 2, t / 2, w - 2 * t, inner, t);
     for (const [c, bay] of bays.entries()) {
       const x = t + c * (bayWidth + t) + bayWidth / 2;
-      if (c > 0) add('Divider', 'divider'+c, x - bayWidth / 2 - t / 2, h / 2, (d + rear) / 2, t, inner, d - rear, 0);
+      if (c > 0) add('Divider', 'divider'+c, x - bayWidth / 2 - t / 2, h / 2, (d + rear) / 2, t, inner, d - rear);
       const sd = d - rear - (p.front === 'open' && !bay.closed ? 0 : t + 10);
       for (let level = 1; level <= bay.shelves; level++)
-        add('Shelf', 'shelf'+c+'-'+level, x, t + level * inner / (bay.shelves + 1), rear + sd / 2, bayWidth, t, sd, 1);
-      if (bay.closed) add('Front', 'front'+c, x, h / 2, d - t / 2 - 5, bayWidth - 6, inner - 6, t, 2, bay.finish);
+        add('Shelf', 'shelf'+c+'-'+level, x, t + level * inner / (bay.shelves + 1), rear + sd / 2, bayWidth, t, sd);
+      if (bay.closed) add('Front', 'front'+c, x, h / 2, d - t / 2 - 5, bayWidth - 6, inner - 6, t, bay.finish);
     }
     const depthFeet = Math.max(2, Math.floor(d / 500) + 2);
     for (let c = 0; c <= bays.length; c++)
       for (let j = 0; j < depthFeet; j++)
         add('Spacer', null, 40 + (w - 80) * c / bays.length, -10, 40 + (d - 80) * j / (depthFeet - 1), 30, 20,
-          30, 1, 'hardware', true);
+          30, 'hardware', true);
     return pieces;
   }
 
@@ -326,7 +333,7 @@ globalThis.Plybox = (() => {
     presets,
     bounds,
     partSize,
-    directions,faceNames,defaultFinish,faceFinish,panelName,finishSpec,
+    directions,broadFaces,faceNames,defaultFinish,faceFinish,panelName,finishSpec,
     normalise,
     build,
     encode,
