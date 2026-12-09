@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
   <title>PLYBOX — Furniture Studio</title>
-  <link rel="stylesheet" href="styles.css?v=15">
+  <link rel="stylesheet" href="styles.css?v=17">
   <script defer src="model.js?v=15"></script>
   <script defer src="joinery.js?v=15"></script>
   <script defer src="scene.js?v=16"></script>
@@ -15,8 +15,10 @@
   <script defer src="drawing.js?v=15"></script>
   <script defer src="joint-details.js?v=15"></script>
   <script defer src="workshop.js?v=15"></script>
-  <script defer src="kit.js?v=15"></script>
-  <script defer src="main.js?v=16"></script>
+  <script defer src="kit.js?v=17"></script>
+  <script defer src="pricing.js?v=17"></script>
+  <script defer src="quote.js?v=17"></script>
+  <script defer src="main.js?v=17"></script>
 </head>
 <body>
   <header class="topbar">
@@ -143,8 +145,8 @@
         </section>
         <button id="reset" class="reset quiet"><i data-icon="reset"></i>Reset to low sideboard</button>
       </div>
-      <div class="inspector-foot"><button class="kit-open quiet bordered full" id="kit">Explore your kit</button><button class="dark full" id="schedule"><i data-icon="list"></i> Design
-          specification <span>↗</span></button></div>
+      <div class="inspector-foot"><div class="kit-links"><button class="quiet bordered" id="kit">Explore your kit</button><button class="quiet bordered" id="schedule">Design specification</button></div>
+        <button class="dark full" id="price">Price this design <span aria-hidden="true">↗</span></button></div>
     </aside>
     <section class="readout" aria-label="Overall design dimensions">
       <div class="readout-title"><i data-icon="ruler"></i><strong>Cabinet size</strong><small>Including feet</small></div>

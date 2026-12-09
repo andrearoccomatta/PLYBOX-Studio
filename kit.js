@@ -2,7 +2,7 @@
 globalThis.PlyKit = (() => {
   const sheetWidth = 2440, sheetHeight = 1220, trim = 10, kerf = 3.2;
 
-  function pack(model) {
+  function pack(model, sawKerf=kerf) {
     const batches = new Map(), oversize = [];
     let panels = 0;
     for (const part of model.schedule) {
@@ -34,9 +34,10 @@ globalThis.PlyKit = (() => {
         }
         const [slot] = sheet.free.splice(slotIndex,1);
         sheet.cuts.push({...panel, x:slot.x, y:slot.y});
-        const spareW = slot.w-panel.width-kerf, spareH = slot.h-panel.height-kerf;
-        if (spareW > 0) sheet.free.push({x:slot.x+panel.width+kerf,y:slot.y,w:spareW,h:panel.height});
-        if (spareH > 0) sheet.free.push({x:slot.x,y:slot.y+panel.height+kerf,w:slot.w,h:spareH});
+        sheet.sawCuts=(sheet.sawCuts??4)+Number(slot.w>panel.width+.001)+Number(slot.h>panel.height+.001);
+        const spareW = slot.w-panel.width-sawKerf, spareH = slot.h-panel.height-sawKerf;
+        if (spareW > 0) sheet.free.push({x:slot.x+panel.width+sawKerf,y:slot.y,w:spareW,h:panel.height});
+        if (spareH > 0) sheet.free.push({x:slot.x,y:slot.y+panel.height+sawKerf,w:slot.w,h:spareH});
       }
     }
     return {batches:[...batches.values()], oversize, panels};
@@ -49,7 +50,7 @@ globalThis.PlyKit = (() => {
     return el;
   }
 
-  function show(body, model, selectedId, download, initial='stock', designName='PLYBOX') {
+  function show(body, model, selectedId, download, initial='stock', designName='PLYBOX',openPrice) {
     const plan = pack(model);
     const construction=PlyJoinery.designPlan(model);
     const unitPrices=Object.fromEntries(Object.entries(PlyJoinery.supplies).map(([k,v])=>[k,v[1]]));
@@ -70,6 +71,11 @@ globalThis.PlyKit = (() => {
       b.type = 'button'; b.onclick = action; return b;
     }
     const prices = new Map();
+    for(const batch of plan.batches){
+      if(batch.title===Plybox.finishes.birch[0] && globalThis.PlyPricing?.rates.birch[batch.thickness]){
+        prices.set(batch,PlyPricing.rates.birch[batch.thickness][0]);
+      }
+    }
     let page = 0, stage = 0;
     function navigate(label, render) {
       const b = control(label,() => {
@@ -90,6 +96,7 @@ globalThis.PlyKit = (() => {
     (initial==='hardware'?hardwareTab:stockTab).click();
 
     function stock() {
+      if(openPrice)content.append(control('Price material and cutting',openPrice));
       content.append(el('p','2440 × 1220 mm stock · 10 mm edge trim · 3.2 mm saw kerf. Grain runs along the sheet.','kit-caption'));
       if(plan.batches.length>1 && !plan.oversize.length){
         const raw=pack({...model,schedule:model.schedule.map(row=>({...row,spec:{...row.spec,stock:['birch']}}))});

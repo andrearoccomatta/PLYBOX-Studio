@@ -845,8 +845,9 @@
     }
   }
   $('library').onclick = showLibrary;
-  const openKit=initial=>PlyKit.show(dialog('Explore your kit'), model, surfaceSelection?.id??selected?.id,download,initial,state.name);
+  const openKit=initial=>PlyKit.show(dialog('Explore your kit'), model, surfaceSelection?.id??selected?.id,download,initial,state.name,()=>$('price').click());
   $('kit').onclick = () => openKit('stock');
+  $('price').onclick=()=>PlyQuote.show(dialog('Price this design'),model,state,download);
   $('construction-detail').onclick = () => openKit('hardware');
 
   function download(content, type, ext) {
@@ -963,6 +964,7 @@
     if(mod){selectBay({id:mod.id,bay:mod.bays.findIndex(b=>b.closed)});pressSelectedDoor();}
   }
   const inspect=query.get('inspect');
+  if(inspect==='price')PlyQuote.show(dialog('Price this design'),model,state,download,query.get('stock')==='white');
   if(inspect==='hardware')openKit('hardware');
   if(inspect==='frame'||inspect==='hinge'){
     if(inspect==='hinge'){
