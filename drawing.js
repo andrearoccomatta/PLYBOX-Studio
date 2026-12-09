@@ -1,0 +1,161 @@
+// Orthographic drawings generated from the same local solids as the 3D view.
+globalThis.PlyDrawing = function drawing(model, name) {
+  const ns = 'http://www.w3.org/2000/svg';
+
+  function svg(tag, attrs = {}, text) {
+    const elem = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs)) elem.setAttribute(key, value);
+    if (text !== undefined) elem.textContent = text;
+    return elem;
+  }
+  const sheet = svg('svg', {
+    xmlns: ns,
+    viewBox: '0 0 900 330',
+    role: 'img',
+    'aria-label': name + ' orthographic drawings',
+    class: 'drawing',
+    style: 'font-family:Arial,sans-serif'
+  });
+  sheet.append(svg('title', {}, name + ' · orthographic drawings'), svg('rect', {
+    width: 900,
+    height: 330,
+    fill: '#fcfbf7'
+  }));
+  const dims = [model.width, model.height, model.depth];
+  const views = [{
+      label: 'Front elevation',
+      axes: [0, 1, 2],
+      sign: [1, -1, 1]
+    },
+    {
+      label: 'Right elevation',
+      axes: [2, 1, 0],
+      sign: [-1, -1, 1]
+    },
+    {
+      label: 'Plan',
+      axes: [0, 2, 1],
+      sign: [1, 1, 1]
+    }
+  ];
+  for (const [index, {
+      label,
+      axes,
+      sign
+    }] of views.entries()) {
+    const [A, B, C] = axes, [a, b, c] = sign, W = dims[A], H = dims[B];
+    const scale = Math.min(218 / W, 148 / H),
+      ox = index * 300 + 153,
+      oy = 150;
+    const origin = [0, model.height / 2, 0];
+    const x0 = ox - W * scale / 2,
+      y0 = oy - H * scale / 2;
+    sheet.append(svg('text', {
+      x: index * 300 + 16,
+      y: 32,
+      'font-size': 15,
+      'font-weight': 600,
+      fill: '#2e342d'
+    }, label));
+    // In an orthographic view only the nearest layer of identical modules is visible.
+    const nearest = Math.max(...model.instances.map(v => v[C] * c));
+    const moduleId = 'ply-drawing-' + index,
+      defs = svg('defs'),
+      group = svg('g', {
+        id: moduleId
+      });
+    const parts = model.pieces.map(s => ({
+      s,
+      xyz: [s.x, s.y, s.z],
+      size: [s.sx, s.sy, s.sz]
+    })).sort((p, q) => (p.xyz[C] - q.xyz[C]) * c);
+    for (const {
+        s,
+        xyz,
+        size
+      }
+      of parts) {
+      const colour = s.material === 'hardware' ? '#59594f' : s.material === 'birch' ? '#e7d2af' : Plybox
+        .finishes[s.material][1];
+      const attrs = {
+        fill: colour,
+        stroke: '#67675c',
+        'stroke-width': .7,
+        'vector-effect': 'non-scaling-stroke'
+      };
+      if (s.round && C === 1) group.append(svg('ellipse', {
+        ...attrs,
+        cx: xyz[A] * a,
+        cy: xyz[B] * b,
+        rx: size[A] / 2,
+        ry: size[B] / 2
+      }));
+      else group.append(svg('rect', {
+        ...attrs,
+        x: xyz[A] * a - size[A] / 2,
+        y: xyz[B] * b - size[B] / 2,
+        width: size[A],
+        height: size[B]
+      }));
+    }
+    defs.append(group);
+    sheet.append(defs);
+    for (const v of model.instances.filter(v => v[C] * c === nearest)) {
+      sheet.append(svg('use', {
+        href: '#' + moduleId,
+        transform: 'translate(' + (ox + (v[A] - origin[A]) * a * scale) + ' ' + (oy + (v[B] - origin[
+          B]) * b * scale) + ') scale(' + scale + ')'
+      }));
+    }
+    const dimY = y0 + H * scale + 15,
+      dimX = x0 - 12;
+    for (const [x1, y1, x2, y2] of [
+        [x0, dimY, x0 + W * scale, dimY],
+        [x0, dimY - 3, x0, dimY + 3],
+        [x0 + W * scale, dimY - 3, x0 + W * scale, dimY + 3],
+        [dimX, y0, dimX, y0 + H * scale],
+        [dimX - 3, y0, dimX + 3, y0],
+        [dimX - 3, y0 + H * scale, dimX + 3, y0 + H * scale]
+      ])
+      sheet.append(svg('line', {
+        x1,
+        y1,
+        x2,
+        y2,
+        stroke: '#77796f',
+        'stroke-width': 1
+      }));
+    const caption = {
+      fill: '#51564f',
+      'font-size': 12,
+      'text-anchor': 'middle'
+    };
+    sheet.append(svg('text', {
+      ...caption,
+      x: ox,
+      y: dimY + 16
+    }, W), svg('text', {
+      ...caption,
+      transform: 'translate(' + (dimX - 5) + ' ' + oy + ') rotate(-90)'
+    }, H));
+  }
+  sheet.append(svg('line', {
+    x1: 16,
+    y1: 287,
+    x2: 884,
+    y2: 287,
+    stroke: '#d5d5c9'
+  }), svg('text', {
+    x: 16,
+    y: 311,
+    'font-size': 14,
+    'font-weight': 600
+  }, name), svg('text', {
+    x: 884,
+    y: 311,
+    'font-size': 12,
+    'text-anchor': 'end',
+    fill: '#62675f'
+  }, 'PLYBOX  /  Dimensions in mm · Views fitted independently'));
+  return sheet;
+};

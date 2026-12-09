@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8f7f3">
+  <title>PLYBOX — Furniture Studio</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="model.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="drawing.js"></script>
+  <script defer src="main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity"><span class="brand-icon"
+        aria-hidden="true"><i></i><i></i><i></i></span><b>PLYBOX</b><span class="studio">Furniture
+        Studio</span></div>
+    <nav aria-label="Design files"><button id="library" class="quiet"><i data-icon="folder"></i><span>My
+          designs</span></button><button id="save" class="dark"><i data-icon="save"></i>Save design</button>
+    </nav>
+  </header>
+  <main class="workspace">
+    <section class="stage" aria-label="Furniture preview">
+      <div class="stage-heading">
+        <div>
+          <div class="eyeline"><span></span> MODULAR FURNITURE</div>
+          <h1 id="design-title">Low sideboard</h1>
+        </div>
+        <button id="presets" class="quiet bordered"><i data-icon="grid"></i>Templates</button>
+      </div>
+      <div class="canvas-area" tabindex="0" role="group"
+        aria-label="Furniture model. Drag or use arrow keys to orbit. Use plus and minus to zoom.">
+        <canvas id="shadow"></canvas><canvas id="furniture"></canvas><canvas id="guides"></canvas>
+      </div>
+      <div class="view-tools">
+        <div class="view-select"><button id="view-3d" aria-pressed="true"><i
+              data-icon="cube"></i>3D</button><button id="view-front"
+            aria-pressed="false">Front</button><button id="view-side" aria-pressed="false">Side</button></div>
+        <div class="camera-tools"><button id="zoom-out" aria-label="Zoom out">−</button><button id="fit"
+            title="Fit model" aria-label="Fit model"><i data-icon="fit"></i></button><button id="zoom-in"
+            aria-label="Zoom in">+</button><span></span><button id="dimensions" title="Show dimensions"
+            aria-label="Show dimensions" aria-pressed="false"><i data-icon="ruler"></i></button></div>
+      </div>
+      <div class="stage-foot"><span id="view-name">Perspective</span><span><i data-icon="orbit"></i> Drag to
+          orbit</span></div>
+    </section>
+    <aside class="inspector" aria-label="Design settings">
+      <div class="inspector-head">
+        <div class="heading-row">
+          <h2>Configure</h2>
+          <div class="history"><button id="undo" title="Undo" aria-label="Undo"><i
+                data-icon="undo"></i></button><button id="redo" title="Redo" aria-label="Redo"><i
+                data-icon="redo"></i></button></div>
+        </div>
+      </div>
+      <div class="scroll">
+        <section>
+          <div class="section-title">
+            <h3>Module dimensions</h3><span class="unit">mm</span>
+          </div>
+          <div id="size-fields"></div>
+        </section>
+        <section>
+          <div class="section-title">
+            <h3>Front finish</h3><span id="finish-label"></span>
+          </div>
+          <div id="swatches" aria-label="Front finish"></div>
+        </section>
+        <section>
+          <div class="section-title">
+            <h3>Construction</h3>
+          </div><label class="row">Front panels<select id="front">
+              <option value="mixed">Open centre</option>
+              <option value="closed">All closed</option>
+              <option value="open">All open</option>
+              <option value="custom">Choose by bay</option>
+            </select></label>
+          <div id="bays" aria-label="Front panels by bay"></div>
+          <label class="row">Plywood thickness<select id="t">
+              <option value="12">12 mm</option>
+              <option value="18">18 mm</option>
+              <option value="24">24 mm</option>
+              <option value="30">30 mm</option>
+            </select></label>
+          <label class="row">Back panel<input class="switch" type="checkbox" id="back"></label><label
+            class="row">Internal shelving<input class="switch" type="checkbox" id="shelves"></label>
+        </section>
+        <section>
+          <div class="section-title">
+            <h3>Repeat modules</h3>
+          </div>
+          <div id="repeats"></div>
+        </section>
+        <button id="reset" class="reset quiet"><i data-icon="reset"></i>Reset to low sideboard</button>
+      </div>
+      <div class="inspector-foot"><button class="dark full" id="schedule"><i data-icon="list"></i> Design
+          specification <span>↗</span></button></div>
+    </aside>
+    <section class="readout" aria-label="Overall design dimensions">
+      <div class="readout-title"><i data-icon="ruler"></i><strong>Overall size</strong><small>Including
+          spacers</small></div>
+      <div><small>Width</small><b id="total-w"></b></div>
+      <div><small>Height</small><b id="total-h"></b></div>
+      <div><small>Depth</small><b id="total-d"></b></div>
+      <div class="count"><small>Modules</small><b id="total-n"></b></div>
+    </section>
+  </main>
+  <dialog id="modal">
+    <div class="dialog-head">
+      <h2 id="modal-title"></h2><button id="close" aria-label="Close">×</button>
+    </div>
+    <div id="modal-body"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+  <noscript>Enable JavaScript to use the furniture configurator.</noscript>
+</body>
+</html>

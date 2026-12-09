@@ -1,0 +1,579 @@
+(() => {
+  'use strict';
+  const {
+    presets,
+    finishes,
+    bounds,
+    normalise,
+    build,
+    encode,
+    decode
+  } = Plybox;
+  const $ = id => document.getElementById(id);
+  const get = (key, fallback) => {
+    try {
+      return JSON.parse(localStorage.getItem('plybox.studio.' + key)) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const put = (key, value) => {
+    try {
+      localStorage.setItem('plybox.studio.' + key, JSON.stringify(value));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const icons = {
+    folder: 'M3 6h6l2 3h10v10H3z',
+    save: 'M4 3h13l3 3v15H4z M8 3v6h8V3 M8 21v-7h8v7',
+    grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    cube: 'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10',
+    fit: 'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6',
+    ruler: 'M2 14L15 1l7 7L9 21z M6 11l3 3 M10 7l3 3 M14 3l3 3',
+    orbit: 'M3 12c0-3 4-6 9-6s9 3 9 6-4 6-9 6 M3 7v5h5 M10 12h4',
+    undo: 'M8 5l-5 5 5 5 M4 10h10a6 6 0 0 1 6 6',
+    redo: 'M16 5l5 5-5 5 M20 10H10a6 6 0 0 0-6 6',
+    reset: 'M3 4v6h6 M4 10a8 8 0 1 1 1 8',
+    list: 'M8 5h13 M8 12h13 M8 19h13 M3 5h1 M3 12h1 M3 19h1'
+  };
+  document.querySelectorAll('[data-icon]').forEach(el => {
+    el.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + icons[el.dataset.icon] +
+      '"/></svg>';
+  });
+
+  function node(tag, text, cls) {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    if (cls) el.className = cls;
+    return el;
+  }
+
+  function button(label, onClick, cls = 'quiet bordered') {
+    const b = node('button', label, cls);
+    b.type = 'button';
+    b.onclick = onClick;
+    return b;
+  }
+  let state = decode(location.hash) || normalise(get('draft', presets.sideboard)),
+    model, tick = 0,
+    showDims = false;
+  const undo = [],
+    redo = [];
+  let viewMode = '3d';
+  const view = PlyView.create($('furniture'), $('shadow'), $('guides')),
+    pose = view.pose;
+
+  function draw() {
+    if (!tick) tick = requestAnimationFrame(() => {
+      tick = 0;
+      view.draw(showDims);
+    });
+  }
+
+  function notify(msg) {
+    $('notice').textContent = msg;
+    clearTimeout(notify.timer);
+    notify.timer = setTimeout(() => $('notice').textContent = '', 2800);
+  }
+
+  function remember() {
+    undo.push({
+      ...state
+    });
+    if (undo.length > 60) undo.shift();
+    redo.length = 0;
+  }
+
+  function update(patch, record = true) {
+    const next = normalise({
+      ...state,
+      ...patch
+    });
+    if (JSON.stringify(next) === JSON.stringify(state)) return false;
+    if (record) remember();
+    state = next;
+    sync();
+    return true;
+  }
+
+  function travel(from, to) {
+    if (!from.length) return;
+    to.push(state);
+    state = from.pop();
+    sync();
+  }
+
+  function camera(mode) {
+    viewMode = mode;
+    if (mode === '3d') Object.assign(pose, {
+      yaw: .49,
+      pitch: .26
+    });
+    else Object.assign(pose, {
+      yaw: mode === 'front' ? 0 : Math.PI / 2,
+      pitch: 0
+    });
+    pose.zoom = 1;
+    cameraUI();
+    draw();
+  }
+
+  function cameraUI() {
+    ['3d', 'front', 'side'].forEach(k => $('view-' + k).setAttribute('aria-pressed', String(k ===
+      viewMode)));
+    $('view-name').textContent = {
+      front: 'Front elevation',
+      side: 'Side elevation',
+      '3d': 'Axonometric view'
+    } [viewMode];
+    $('dimensions').setAttribute('aria-pressed', String(showDims));
+  }
+  for (const [key, label] of [
+      ['w', 'Width'],
+      ['h', 'Height'],
+      ['d', 'Depth']
+    ]) {
+    const row = node('div', undefined, 'size-row'),
+      l = node('label', label),
+      slider = node('input'),
+      number = node('input');
+    l.htmlFor = 'num-' + key;
+    slider.type = 'range';
+    number.type = 'number';
+    for (const input of [slider, number]) {
+      input.min = bounds[key][0];
+      input.max = bounds[key][1];
+      input.step = 1;
+    }
+    slider.id = 'range-' + key;
+    slider.setAttribute('aria-label', label + ' in millimetres');
+    number.id = l.htmlFor;
+    let started = false;
+    slider.oninput = () => {
+      if (update({
+          [key]: Number(slider.value)
+        }, !started)) started = true;
+    };
+    slider.onchange = slider.onblur = () => started = false;
+    number.onchange = () => {
+      if (number.value.trim()) update({
+        [key]: number.valueAsNumber
+      });
+      number.value = state[key];
+    };
+    number.onkeydown = e => {
+      if (e.key === 'Enter') number.blur();
+    };
+    row.append(l, slider, number);
+    $('size-fields').append(row);
+  }
+  for (const [key, [name, colour]] of Object.entries(finishes)) {
+    const b = button('', () => update({
+      finish: key
+    }), 'swatch' + (key === 'birch' ? ' wood' : ''));
+    b.title = name;
+    b.setAttribute('aria-label', name);
+    b.id = 'finish-' + key;
+    b.style.setProperty('--color', colour);
+    $('swatches').append(b);
+  }
+  for (const [key, label] of [
+      ['nx', 'Across'],
+      ['ny', 'High'],
+      ['nz', 'Deep']
+    ]) {
+    const group = node('div', undefined, 'repeat'),
+      step = node('div', undefined, 'stepper');
+    for (const delta of [-1, 1]) {
+      const b = button(delta === 1 ? '+' : '−', () => update({
+        [key]: state[key] + delta
+      }), '');
+      b.id = key + '-' + delta;
+      b.setAttribute('aria-label', (delta === 1 ? 'Increase ' : 'Decrease ') + label.toLowerCase());
+      if (delta === 1) {
+        const out = node('output');
+        out.id = key;
+        step.append(out);
+      }
+      step.append(b);
+    }
+    group.append(node('span', label), step);
+    $('repeats').append(group);
+  }
+  $('front').onchange = () => {
+    const front = $('front').value;
+    let bayMask = state.bayMask;
+    if (front === 'custom') {
+      bayMask = 0;
+      for (let i = 0; i < model.cols; i++)
+        if (state.front === 'closed' || (state.front === 'mixed' && i !== Math.floor(model.cols / 2)))
+          bayMask |= 1 << i;
+    }
+    update({
+      front,
+      bayMask
+    });
+  };
+  for (const key of ['t', 'shelves', 'back']) $(key).onchange = () => update({
+    [key]: key === 't' ? Number($(key).value) : key === 'front' ? $(key).value : $(key).checked
+  });
+
+  function sync() {
+    $('design-title').textContent = state.name;
+    for (const k of ['w', 'h', 'd']) {
+      const s = $('range-' + k);
+      s.value = state[k];
+      s.style.setProperty('--pct', ((Number(s.value) - Number(s.min)) / (Number(s.max) - Number(s.min)) *
+        100) + '%');
+      $('num-' + k).value = state[k];
+    }
+    for (const k of ['nx', 'ny', 'nz']) {
+      $(k).value = state[k];
+      $(k + '--1').disabled = state[k] <= 1;
+      $(k + '-1').disabled = state[k] >= bounds[k][1];
+    }
+    for (const k of ['shelves', 'back']) $(k).checked = state[k];
+    $('t').value = state.t;
+    $('front').value = state.front;
+    $('finish-label').textContent = finishes[state.finish][0];
+    for (const k of Object.keys(finishes)) $('finish-' + k).setAttribute('aria-pressed', String(k === state
+      .finish));
+    $('undo').disabled = !undo.length;
+    $('redo').disabled = !redo.length;
+    model = build(state);
+    view.setModel(model);
+    const bays = $('bays');
+    bays.replaceChildren();
+    if (state.front === 'custom')
+      for (let i = 0; i < model.cols; i++) {
+        const closed = Boolean(state.bayMask & (1 << i));
+        const b = button('Bay ' + (i + 1), () => update({
+          bayMask: state.bayMask ^ (1 << i)
+        }), 'bay-button');
+        b.setAttribute('aria-label', 'Front panel on bay ' + (i + 1));
+        b.setAttribute('aria-pressed', String(closed));
+        bays.append(b);
+      }
+    for (const [key, v] of [
+        ['w', model.width],
+        ['h', model.height],
+        ['d', model.depth]
+      ]) {
+      const target = $('total-' + key);
+      target.replaceChildren(document.createTextNode(v.toLocaleString('en-GB') + ' '), node('em', 'mm'));
+    }
+    $('total-n').textContent = model.modules;
+    put('draft', state);
+    if (location.hash.startsWith('#v=1&design=') && location.protocol !== 'file:') {
+      try {
+        history.replaceState(null, '', '#' + encode(state));
+      } catch {}
+    }
+    draw();
+  }
+  $('undo').onclick = () => travel(undo, redo);
+  $('redo').onclick = () => travel(redo, undo);
+  $('reset').onclick = () => {
+    update(presets.sideboard);
+    camera('3d');
+  };
+  for (const mode of ['3d', 'front', 'side']) $('view-' + mode).onclick = () => camera(mode);
+
+  function zoomBy(factor) {
+    pose.zoom = Math.max(.45, Math.min(3, pose.zoom * factor));
+    draw();
+  }
+  $('zoom-in').onclick = () => zoomBy(1.18);
+  $('zoom-out').onclick = () => zoomBy(1 / 1.18);
+  $('fit').onclick = () => {
+    pose.zoom = 1;
+    draw();
+  };
+  $('dimensions').onclick = () => {
+    showDims = !showDims;
+    cameraUI();
+    draw();
+  };
+  const area = document.querySelector('.canvas-area'),
+    points = new Map();
+
+  function orbit(dx, dy) {
+    pose.yaw -= dx * .009;
+    pose.pitch = Math.min(1.38, Math.max(.015, pose.pitch + dy * .008));
+    viewMode = '3d';
+    cameraUI();
+    draw();
+  }
+  area.onpointerdown = e => {
+    area.setPointerCapture(e.pointerId);
+    points.set(e.pointerId, [e.clientX, e.clientY]);
+  };
+  area.onpointermove = e => {
+    const last = points.get(e.pointerId);
+    if (!last) return;
+    const next = [e.clientX, e.clientY];
+    points.set(e.pointerId, next);
+    if (points.size === 1) orbit(next[0] - last[0], next[1] - last[1]);
+    else if (points.size === 2) {
+      const other = [...points.entries()].find(([id]) => id !== e.pointerId)[1];
+      const dist = p => Math.hypot(p[0] - other[0], p[1] - other[1]);
+      zoomBy(dist(next) / Math.max(1, dist(last)));
+    }
+  };
+  area.onpointerup = area.onpointercancel = area.onlostpointercapture = e => points.delete(e.pointerId);
+  area.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoomBy(Math.exp(-e.deltaY * .0015));
+  }, {
+    passive: false
+  });
+  area.onkeydown = e => {
+    const dirs = {
+      ArrowLeft: [12, 0],
+      ArrowRight: [-12, 0],
+      ArrowUp: [0, 8],
+      ArrowDown: [0, -8]
+    };
+    if (dirs[e.key]) {
+      e.preventDefault();
+      orbit(...dirs[e.key]);
+    } else if (e.key === '+' || e.key === '=') zoomBy(1.12);
+    else if (e.key === '-') zoomBy(1 / 1.12);
+  };
+  document.addEventListener('keydown', e => {
+    if ($('modal').open || e.target.matches('input,select,textarea')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) travel(redo, undo);
+      else travel(undo, redo);
+    }
+  });
+  new ResizeObserver(draw).observe(area);
+
+  function dialog(title) {
+    $('modal-title').textContent = title;
+    const body = $('modal-body');
+    body.replaceChildren();
+    if (!$('modal').open) $('modal').showModal();
+    return body;
+  }
+  $('modal').setAttribute('aria-labelledby', 'modal-title');
+  $('close').onclick = () => $('modal').close();
+  $('modal').addEventListener('click', e => {
+    if (e.target !== $('modal')) return;
+    const r = $('modal').getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $(
+      'modal').close();
+  });
+
+  function loadDesign(p) {
+    update(p);
+    camera('3d');
+    $('modal').close();
+  }
+  $('presets').onclick = () => {
+    const body = dialog('Choose a starting point'),
+      cards = node('div', undefined, 'cards');
+    body.append(cards);
+    for (const p of Object.values(presets)) {
+      const b = button('', () => loadDesign(p), 'card'),
+        c = node('canvas');
+      c.width = 320;
+      c.height = 190;
+      const m = build(p);
+      PlyView.painter(c.getContext('2d'), PlyView.mesh(m), PlyView.frame(m, c.width, c.height, {
+        yaw: .42,
+        pitch: .25,
+        zoom: .95
+      }));
+      b.append(c, node('strong', p.name), node('small', p.w + ' × ' + p.h + ' × ' + p.d + ' mm'));
+      cards.append(b);
+    }
+  };
+
+  function library() {
+    const items = get('library', []);
+    return Array.isArray(items) ? items.filter(x => x && typeof x.id === 'string' && x.design).map(x => ({
+      ...x,
+      design: normalise(x.design)
+    })) : [];
+  }
+  $('save').onclick = () => {
+    const body = dialog('Save design'),
+      form = node('form'),
+      label = node('label', 'Design name'),
+      input = node('input');
+    input.className = 'name-field';
+    input.required = true;
+    input.maxLength = 60;
+    input.value = state.name;
+    label.append(input);
+    const actions = node('div', undefined, 'dialog-actions'),
+      submit = node('button', 'Save to my designs', 'dark');
+    submit.type = 'submit';
+    actions.append(submit);
+    form.append(label, actions);
+    body.append(form, node('p', 'Saved in this browser on this device.', 'muted spec-note'));
+    input.focus();
+    input.select();
+    form.onsubmit = e => {
+      e.preventDefault();
+      if (!input.value.trim()) {
+        input.setCustomValidity('Enter a design name.');
+        input.reportValidity();
+        input.oninput = () => input.setCustomValidity('');
+        return;
+      }
+      const design = normalise({
+        ...state,
+        name: input.value
+      });
+      const list = library();
+      list.unshift({
+        id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+        design,
+        date: new Date().toISOString()
+      });
+      if (!put('library', list)) {
+        body.append(node('p',
+          'Browser storage is unavailable. Export your design specification instead.'));
+        return;
+      }
+      update({
+        name: design.name
+      });
+      $('modal').close();
+      notify('Saved to My designs');
+    };
+  };
+
+  function showLibrary() {
+    const body = dialog('My designs'),
+      list = library();
+    if (!list.length) body.append(node('p',
+      'Your saved designs will appear here. Use Save design to keep a version on this device.'));
+    for (const item of list) {
+      const row = node('div', undefined, 'item'),
+        desc = node('div'),
+        p = item.design;
+      desc.append(node('strong', p.name), node('small', p.w + ' × ' + p.h + ' × ' + p.d + ' mm · ' +
+        finishes[p.finish][0]));
+      row.append(desc, button('Open', () => loadDesign(p)), button('Remove', () => {
+        const remaining = library().filter(x => x.id !== item.id);
+        if (put('library', remaining)) $('library').onclick();
+        else notify('Could not update saved designs');
+      }, 'quiet'));
+      body.append(row);
+    }
+  }
+  $('library').onclick = showLibrary;
+
+  function download(content, type, ext) {
+    const url = URL.createObjectURL(new Blob([content], {
+        type
+      })),
+      a = node('a');
+    a.href = url;
+    a.download = (state.name.replace(/[^a-z0-9-]+/gi, '-') || 'plybox') + '.' + ext;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  function share(body) {
+    const url = new URL(location.href);
+    url.hash = encode(state);
+    if (url.protocol === 'file:') {
+      notify('Export a design file to share this offline copy.');
+      return;
+    }
+    let field = body.querySelector('.share-field');
+    if (!field) {
+      field = node('input');
+      field.className = 'share-field';
+      field.readOnly = true;
+      field.setAttribute('aria-label', 'Design link');
+      body.append(field);
+    }
+    field.value = url.href;
+    field.focus();
+    field.select();
+    navigator.clipboard?.writeText(url.href).then(() => notify('Design link copied')).catch(() => {});
+  }
+  $('schedule').onclick = () => {
+    const body = dialog('Design specification'),
+      intro = node('div', undefined, 'spec-intro');
+    intro.append(node('strong', state.name), node('p', [model.width, model.height, model.depth].join(
+        ' × ') + ' mm overall · ' + model.modules + ' module' + (model.modules === 1 ? '' : 's') +
+      ' · ' + finishes[state.finish][0] + ' fronts', 'muted'));
+    body.append(intro);
+    const drawing = PlyDrawing(model, state.name);
+    body.append(drawing);
+    const wrap = node('div', undefined, 'schedule-wrap'),
+      table = node('table'),
+      head = table.createTHead().insertRow();
+    for (const h of ['Part', 'Dimensions (mm)', 'Material', 'Qty']) head.append(node('th', h));
+    const tbody = table.createTBody(),
+      csv = [
+        ['Part', 'Length or diameter (mm)', 'Width (mm)', 'Thickness or height (mm)', 'Material',
+          'Quantity'
+        ]
+      ];
+    for (const s of model.schedule) {
+      const row = tbody.insertRow(),
+        material = s.round ? 'Hardware' : finishes[s.material][0];
+      const size = s.round ? 'Ø' + s.size[0] + ' × ' + s.size[2] : s.size.join(' × ');
+      for (const v of [s.label, size, material, s.qty]) row.append(node('td', v));
+      csv.push([s.label, s.size[0], s.round ? '' : s.size[1], s.size[2], material, s.qty]);
+    }
+    wrap.append(table);
+    body.append(wrap, node('p',
+      'Nominal part sizes. Cutting allowances, joinery and fixings require workshop detailing.',
+      'muted spec-note'));
+    const actions = node('div', undefined, 'dialog-actions');
+    actions.append(button('Download CSV', () => download(csv.map(r => r.join(',')).join('\r\n'),
+        'text/csv', 'csv'), 'dark'),
+      button('Drawing (SVG)', () => download(new XMLSerializer().serializeToString(drawing),
+        'image/svg+xml', 'svg')), button('Print', () => window.print()), button('Share link', () =>
+        share(body)), button('Export design', () => download(JSON.stringify({
+        version: 1,
+        design: state
+      }, null, 2), 'application/json', 'json')));
+    body.append(actions);
+  };
+  const openLibrary = $('library').onclick;
+  $('library').onclick = () => {
+    openLibrary();
+    const body = $('modal-body'),
+      file = node('input');
+    file.type = 'file';
+    file.accept = '.json,application/json';
+    file.hidden = true;
+    const actions = node('div', undefined, 'dialog-actions');
+    actions.append(button('Import design', () => file.click()), file);
+    body.append(actions);
+    file.onchange = async () => {
+      try {
+        const f = file.files[0];
+        if (!f) return;
+        if (f.size > 65536) throw Error();
+        const data = JSON.parse(await f.text());
+        if (data.version !== 1 || !data.design || !['w', 'h', 'd'].every(k => Number.isFinite(data
+            .design[k]))) throw Error();
+        loadDesign(normalise(data.design));
+        notify('Design imported');
+      } catch {
+        body.append(node('p', 'Choose a JSON file exported by Plybox Studio.'));
+      }
+    };
+  };
+  window.addEventListener('hashchange', () => {
+    const design = decode(location.hash);
+    if (design) loadDesign(design);
+  });
+  sync();
+  cameraUI();
+})();
