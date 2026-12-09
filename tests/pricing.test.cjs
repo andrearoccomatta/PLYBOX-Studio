@@ -1,26 +1,38 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-for(const name of ['model','joinery','kit','pricing'])require('../'+name);
-const price=input=>PlyPricing.estimate(Plybox.build(input));
-test('the reference quote compares two acquisition routes and prices one of them',()=>{
-  const q=price(Plybox.presets.sideboard);
-  assert.deepEqual(q.issues,[]);assert.equal(q.material,492.82);assert.equal(q.sheets,2);assert.equal(q.sawCuts,36);
-  assert.equal(q.cutting,70.8);assert.equal(q.cutToSize,466.95);assert.equal(q.panelCost,466.95);
-  assert.equal(q.rows.filter(r=>r.label==='Latch packer').length,2);
-  assert.equal(q.spend,657.29);assert.equal(q.retail,1012);
-  assert.ok((q.retail-q.spend)/q.retail>=PlyPricing.rates.margin);
-  const csv=PlyPricing.csv(q);assert.equal(csv.split('\r\n').length,15);assert.ok(csv.includes('Upper'));assert.ok(csv.includes('Exposed ply'));
+for(const name of ['model','kit','pricing'])require('../'+name);
+const price=patch=>PlyPricing.estimate(Plybox.build(patch));
+test('live retail responds to options, finishes and repeats without exposing procurement',()=>{
+  assert.deepEqual(price({}),{retail:1340,review:true});
+  assert.ok(price({w:1340}).retail>price({}).retail);
+  assert.ok(price({t:24}).retail>price({}).retail);
+  assert.ok(price({front:'open'}).retail<price({}).retail);
+  assert.ok(price({bodyFinish:'chalk'}).retail>price({}).retail);
+  assert.ok(price({nx:2}).retail>price({}).retail && price({nx:2}).retail<2*price({}).retail);
+  assert.equal(price({t:12}).review,true);
+  assert.equal(price({h:2000,w:1700}).retail,null);
 });
-test('cutting charges include four trim cuts per sheet and only necessary panel divisions',()=>{
-  const make=(l,w)=>PlyKit.pack({schedule:[{label:'Top',qty:1,size:[l,w,18],spec:{stock:['birch']}}]},4).batches[0].sheets[0];
-  assert.equal(make(2420,1200).sawCuts,4);assert.equal(make(2420,600).sawCuts,5);
-  assert.equal(make(500,600).sawCuts,6);
+const rows=sizes=>sizes.map(([w,h],i)=>({label:String(i),size:[w,h,18],spec:{stock:['birch']},qty:1}));
+test('saw layout fits a group that height-first placement split over two sheets',()=>{
+  const parts=rows([[500,600],[1600,400],[1200,400],[100,800],[600,200]]);
+  const plan=PlyKit.pack({schedule:parts}),sheets=plan.batches[0].sheets;
+  assert.equal(sheets.length,1);
+  const {cuts,sawCuts}=sheets[0];assert.equal(cuts.length,parts.length);assert.ok(sawCuts>=4);
+  for(const [i,a] of cuts.entries()){
+    assert.deepEqual([a.width,a.height],parts[Number(a.label)].size.slice(0,2));
+    assert.ok(a.x>=10&&a.y>=10&&a.x+a.width<=2430&&a.y+a.height<=1210);
+    for(const b of cuts.slice(i+1))assert.ok(a.x+a.width+4<=b.x || b.x+b.width+4<=a.x || a.y+a.height+4<=b.y || b.y+b.height+4<=a.y);
+  }
+  assert.equal(PlyKit.pack({schedule:rows([[2420,1200]])}).batches[0].sheets[0].sawCuts,4);
 });
-test('custom, oversize, repeated and mixed-face orders retain the correct scope',()=>{
-  assert.equal(price({t:12}).retail,null);
-  const q=price({h:2000,w:1700,back:true});assert.ok(q.oversize);assert.equal(q.retail,null);
-  const one=price({back:false}),twice=price({back:false,nx:2});assert.equal(twice.metalwork,2*one.metalwork);
-  assert.equal(twice.rows.length,one.rows.length*2);assert.equal(new Set(twice.rows.map(r=>r.id)).size,twice.rows.length);
-  const m=Plybox.build({bodyFinish:'chalk',finish:'chalk',frontFacing:null});
-  const white=PlyPricing.estimate(m,{whiteMelamine:true});assert.ok(white.rows.some(r=>r.stock==='chalk'));
-  assert.ok(white.rows.filter(r=>r.stock==='chalk').every(r=>r.t===18&&r.faces.every(f=>f.finish==='chalk')));
+test('sideboard cuts respect both laminate faces, board thickness and grain',()=>{
+  const model=Plybox.build({}),plan=PlyKit.productionPlan(model);
+  assert.equal(plan.panels,14);
+  assert.deepEqual(plan.batches.map(b=>[b.stock,b.sheets.length]),[[['birch'],2],[['ember'],1]]);
+  const placements=plan.batches.flatMap(b=>b.sheets.flatMap(s=>s.cuts.map(c=>c.id)));
+  assert.equal(new Set(placements).size,14);
+  const mixed=PlyKit.productionPlan(Plybox.build({surfaces:{'0.0.0.top':{yp:'ember'},'0.0.0.base':{yn:'ember'}}}));
+  assert.equal(mixed.batches.filter(b=>b.stock.join('/')==='birch/ember').length,1);
+  assert.ok(mixed.batches.some(b=>b.stock.join('/')==='ember'));
+  assert.equal(PlyKit.productionPlan(Plybox.build({t:24})).batches.length,3);
+  assert.equal(PlyKit.pack({schedule:rows([[300,1210]])}).oversize.length,1);
 });

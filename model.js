@@ -153,13 +153,14 @@ globalThis.Plybox = (() => {
     const [bay,shelf] = id.slice(5).split('-');
     return 'Bay '+(Number(bay)+1)+' · Shelf '+shelf;
   }
+  const stockName=key=>finishes[key][0]+(key==='birch'?'':' laminate');
   function finishSpec(piece) {
     if (piece.round) return {stock:[], description:'Hardware', key:'hardware'};
     const axis = 'xyz'[piece.grain], a = axis+'p', b = axis+'n';
     const front=faceFinish(piece,a), reverse=faceFinish(piece,b);
     const stock=[...new Set([front,reverse])].sort();
-    const desc=front===reverse ? [finishes[front][0]] :
-      [faceNames[a]+' face '+finishes[front][0],faceNames[b]+' face '+finishes[reverse][0]];
+    const desc=front===reverse ? [stockName(front)] :
+      [faceNames[a]+' face '+stockName(front),faceNames[b]+' face '+stockName(reverse)];
     return {stock,description:desc.join(' · '),key:front+'/'+reverse};
   }
 
@@ -350,7 +351,7 @@ globalThis.Plybox = (() => {
     partSize,
     rearTie,
     faceGrain,
-    directions,broadFaces,faceNames,defaultFinish,faceFinish,panelName,finishSpec,
+    directions,broadFaces,faceNames,stockName,defaultFinish,faceFinish,panelName,finishSpec,
     normalise,
     build,
     encode,designUrl,

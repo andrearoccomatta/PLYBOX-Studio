@@ -3,37 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f8f7f3">
+  <meta name="theme-color" content="#fafafa">
   <title>PLYBOX — Furniture Studio</title>
   <link rel="icon" type="image/svg+xml" href="plybox-mark.svg">
-  <link rel="stylesheet" href="styles.css?v=18">
-  <script defer src="model.js?v=19"></script>
-  <script defer src="joinery.js?v=15"></script>
+  <link rel="stylesheet" href="styles.css?v=21">
+  <script defer src="model.js?v=21"></script>
+  <script defer src="joinery.js?v=21"></script>
   <script defer src="scene.js?v=16"></script>
   <script defer src="fabrication.js?v=15"></script>
   <link rel="preload" as="image" href="plywood-face-1k.webp">
   <script defer src="renderer.js?v=16"></script>
   <script defer src="drawing.js?v=15"></script>
   <script defer src="joint-details.js?v=15"></script>
-  <script defer src="workshop.js?v=15"></script>
-  <script defer src="kit.js?v=17"></script>
-  <script defer src="pricing.js?v=17"></script>
-  <script defer src="quote.js?v=19"></script>
-  <script defer src="main.js?v=19"></script>
+  <script defer src="workshop.js?v=21"></script>
+  <script defer src="kit.js?v=21"></script>
+  <script defer src="pricing.js?v=21"></script>
+  <script defer src="quote.js?v=21"></script>
+  <script defer src="main.js?v=21"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="identity"><img class="brand-icon" src="plybox-mark.svg" width="26" height="30" alt=""><b>PLYBOX</b><span class="studio">Furniture
         Studio</span></div>
-    <nav aria-label="Design files"><button id="library" class="quiet"><i data-icon="folder"></i><span>My
-          designs</span></button><button id="save" class="dark"><i data-icon="save"></i>Save design</button>
+    <nav aria-label="Design files"><button id="library" class="quiet" aria-label="My designs" title="My designs"><i data-icon="folder"></i><span>My
+          designs</span></button><button id="save" class="quiet" aria-label="Save design" title="Save design"><i data-icon="save"></i><span>Save design</span></button>
+      <button id="price" class="live-quote" aria-label="View kit estimate and request a quote"><span class="live-quote-value"><small id="price-label">Kit estimate</small><strong id="live-price" aria-live="polite" aria-atomic="true">…</strong></span><span class="quote-action">Request quote</span><span class="quote-arrow" aria-hidden="true">&#8599;</span></button>
     </nav>
   </header>
   <main class="workspace">
     <section class="stage" aria-label="Furniture preview">
       <div class="stage-heading">
         <div>
-          <div class="eyeline"><span></span> MODULAR FURNITURE</div>
           <h1 id="design-title">Low sideboard</h1>
         </div>
         <div class="scene-actions"><div class="environment-switch" role="group" aria-label="Preview views">
@@ -66,7 +66,7 @@
             aria-label="Zoom in">+</button><span></span><button id="dimensions" title="Show dimensions"
             aria-label="Show dimensions" aria-pressed="false"><i data-icon="ruler"></i></button></div>
       </div>
-      <div class="stage-foot"><span id="view-name">Perspective</span><button id="pick-surface" aria-pressed="false">Pick a face</button><span><i data-icon="orbit"></i> <span
+      <div class="stage-foot"><span id="view-name">Perspective</span><span><i data-icon="orbit"></i> <span
             id="interaction-hint">Press a door · Drag to orbit</span></span></div>
     </section>
     <aside class="inspector" aria-label="Design settings">
@@ -98,13 +98,14 @@
             <button id="finish-surface" aria-pressed="false">Individual face</button>
           </div>
           <div id="surface-controls" hidden>
+            <p class="kit-caption">Select a face on the model or choose a panel below.</p>
             <label id="module-row" class="row">Module<select id="surface-module"></select></label>
             <label class="row">Panel<select id="surface-panel"></select></label>
             <label class="row">Face<select id="surface-face"></select></label>
             <button class="quiet bordered" id="isolate-face" aria-pressed="false">Inspect this face</button>
           </div>
           <div id="swatches" role="group" aria-label="Finishes"></div>
-          <p id="front-scope-help" class="kit-caption">Applies to both broad faces of every panel. Cut edges show the plywood layers.</p>
+          <p id="front-scope-help" class="kit-caption">Choose natural birch or laminate for both broad faces. Cut edges show the plywood layers.</p>
           <button class="quiet" id="restore-face" hidden>Restore default finish</button>
         </section>
         <section>
@@ -146,7 +147,7 @@
         <button id="reset" class="reset quiet"><i data-icon="reset"></i>Reset to low sideboard</button>
       </div>
       <div class="inspector-foot"><div class="kit-links"><button class="quiet bordered" id="kit">Explore your kit</button><button class="quiet bordered" id="schedule">Design specification</button></div>
-        <button class="dark full" id="price">Price this design <span aria-hidden="true">↗</span></button></div>
+        </div>
     </aside>
     <section class="readout" aria-label="Overall design dimensions">
       <div class="readout-title"><i data-icon="ruler"></i><strong>Cabinet size</strong><small>Including feet</small></div>
@@ -158,7 +159,7 @@
   </main>
   <dialog id="modal">
     <div class="dialog-head">
-      <h2 id="modal-title"></h2><button id="close" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <h2 id="modal-title"></h2><span class="dialog-estimate"><small>Kit estimate</small><strong id="modal-price"></strong></span><button id="close" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div id="modal-body"></div>
   </dialog>

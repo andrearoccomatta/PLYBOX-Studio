@@ -331,7 +331,7 @@
     $('restore-face').hidden=!active;
     $('front-scope-help').hidden=active;
     $('finish-fronts').setAttribute('aria-pressed',String(!active));
-    for(const id of ['pick-surface','finish-surface'])$(id).setAttribute('aria-pressed',String(active));
+    $('finish-surface').setAttribute('aria-pressed',String(active));
     $('interaction-hint').textContent=active?'Click a panel face · Drag to orbit':
       sceneMode==='assembly'?'Click a part · Drag to orbit':'Press a door · Drag to orbit';
     let current=state.finish, label=finishes[current][0];
@@ -365,7 +365,7 @@
       label=current?finishes[current][0]:'Mixed finishes';
       view.setSurface(null);
     }
-    $('finish-label').textContent=label;
+    $('finish-label').textContent=current?Plybox.stockName(current):label;
     for(const k of Object.keys(finishes))$('finish-'+k).setAttribute('aria-pressed',String(k===current));
   }
   function panelFinishes() {
@@ -376,7 +376,6 @@
   }
   $('finish-fronts').onclick=()=>pickSurface(null);
   $('finish-surface').onclick=()=>{if(!surfaceSelection)startPicking(false);};
-  $('pick-surface').onclick=()=>surfaceSelection?pickSurface(null):startPicking(true);
   $('surface-module').onchange=()=>pickSurface({...surfaceSelection,id:$('surface-module').value});
   $('surface-panel').onchange=()=>{
     const mod=model.modulesList.find(m=>m.id===surfaceSelection.id);
@@ -486,6 +485,7 @@
     shelves.value = String(bay.shelves);
   }
 
+  const whiteStock=query.get('stock')==='white';
   function sync() {
     $('brace-note').hidden=state.back;
     $('design-title').textContent = state.name;
@@ -507,6 +507,13 @@
     $('undo').disabled = !undo.length;
     $('redo').disabled = !redo.length;
     model = build(state);
+    const kitPrice=PlyPricing.estimate(model,whiteStock);
+    const priceText=PlyPricing.display(kitPrice);
+    $('live-price').textContent=priceText;
+    $('price').setAttribute('aria-label','View kit estimate '+priceText+' and request a quote');
+    $('modal-price').textContent=priceText;
+    $('modal-price').previousElementSibling.textContent=kitPrice.review?'Guide price':'Kit estimate';
+    $('price-label').textContent=kitPrice.retail===null?'Custom kit':kitPrice.review?'Guide price':'Kit estimate';
     view.setModel(model);
     refreshJoints();
     bayUI();
@@ -728,6 +735,7 @@
   function dialog(title) {
     $('modal-title').textContent = title;
     const body = $('modal-body');
+    body.classList.remove('quote-summary');
     body.replaceChildren();
     if (!$('modal').open) $('modal').showModal();
     return body;
@@ -789,9 +797,9 @@
     const actions = node('div', undefined, 'dialog-actions'),
       submit = node('button', 'Save to my designs', 'dark');
     submit.type = 'submit';
-    actions.append(submit);
+    actions.append(submit,button('Copy design link',()=>share(body),'quiet bordered'));
     form.append(label, actions);
-    body.append(form, node('p', 'Saved in this browser on this device.', 'muted spec-note'));
+    body.append(form, node('p', 'Save a named copy in this browser, or copy a link to open this version on another device.', 'muted spec-note'));
     input.focus();
     input.select();
     form.onsubmit = e => {
@@ -845,9 +853,9 @@
     }
   }
   $('library').onclick = showLibrary;
-  const openKit=initial=>PlyKit.show(dialog('Explore your kit'), model, surfaceSelection?.id??selected?.id,download,initial,state.name,()=>$('price').click());
+  const openKit=initial=>PlyKit.show(dialog('Explore your kit'), model, surfaceSelection?.id??selected?.id,download,initial,state.name,whiteStock);
   $('kit').onclick = () => openKit('stock');
-  $('price').onclick=()=>PlyQuote.show(dialog('Price this design'),model,state,download);
+  $('price').onclick=()=>PlyQuote.show(dialog('Your kit estimate'),model,state,whiteStock);
   $('construction-detail').onclick = () => openKit('hardware');
 
   function download(content, type, ext) {
@@ -866,6 +874,7 @@
   function share(body) {
     const url = Plybox.designUrl(location.href);
     url.hash = encode(state);
+    if(whiteStock)url.searchParams.set('stock','white');
     if (url.protocol === 'file:') {
       notify('Export a design file to share this offline copy.');
       return;
@@ -964,7 +973,7 @@
     if(mod){selectBay({id:mod.id,bay:mod.bays.findIndex(b=>b.closed)});pressSelectedDoor();}
   }
   const inspect=query.get('inspect');
-  if(inspect==='price')PlyQuote.show(dialog('Price this design'),model,state,download,query.get('stock')==='white');
+  if(inspect==='price')$('price').click();
   if(inspect==='hardware')openKit('hardware');
   if(inspect==='frame'||inspect==='hinge'){
     if(inspect==='hinge'){

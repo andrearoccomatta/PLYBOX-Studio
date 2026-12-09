@@ -1,7 +1,6 @@
 globalThis.PlyWorkshop = (() => {
   const {supplies,notes,processes,faceLayout}=PlyJoinery;
   const fmt=n=>Number(n.toFixed(1)).toString();
-  const money=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(n);
   function el(tag,txt,cls) {
     const e=document.createElement(tag);
     if(txt!==undefined)e.textContent=txt;
@@ -40,7 +39,7 @@ globalThis.PlyWorkshop = (() => {
   const applicableJoints=counts=>Object.keys(details).filter(k=>counts[k==='cup'?'hinge':k]);
   const bracing=design=>design.plans.values().next().value.fittings.find(f=>f.style==='brace');
   const rodSize=b=>'Ø4 × '+fmt(b.cutLength)+' mm overall · lug centres '+fmt(b.span)+' mm apart';
-  const itemName=(id,brace)=>id==='brace'&&brace?supplies[id][0]+' · '+rodSize(brace):supplies[id][0];
+  const itemName=(id,brace)=>id==='brace'&&brace?supplies[id]+' · '+rodSize(brace):supplies[id];
   function cornerSpec(b){
     const angle=fmt(Math.atan2(Math.abs(b.dy),b.dx)*180/Math.PI);
     return 'Shoe fabrication · The rod runs at '+angle+'° to the horizontal. Set the 2 mm steel lug square to it. Centre its Ø4.5 mm bore on the opening corner, 6.5 mm behind the plywood for one pair and 12 mm for the other. Give each 2 mm base plate two Ø4.5 mm clearance holes, 12 mm from the opening corner along each adjoining panel and centred on its thickness. Supply the shoes and threaded rods ready to fit.';
@@ -72,7 +71,7 @@ globalThis.PlyWorkshop = (() => {
     add('text',{x:left,y:front+17},'Front');
     return svg;
   }
-  function hardware(root,design,prices,sheetTotal,download,print){
+  function hardware(root,design,download,print){
     const custom=blocked(root,design.issues);
     const {counts}=design;
     const brace=bracing(design);
@@ -92,27 +91,14 @@ globalThis.PlyWorkshop = (() => {
     root.append(selector(custom?'Reference joint for the 18 mm low cabinet':'Joint detail',choices.map(k=>[k,details[k][0]]),initial,show),detail);
     show(initial);
     if(custom)return;
-    root.append(el('h3','Hardware for this design'),el('p','Quantities cover all modules. Unit prices are editable GBP budget allowances. Use supplier pack prices and round up when ordering.','kit-caption'));
-    const t=table(['Hardware','Qty','£ each']),tot=el('strong',undefined,'kit-total');
-    function refresh(){
-      const total=Object.entries(counts).reduce((sum,[id,q])=>sum+q*prices[id],0);
-      const complete=Object.keys(counts).every(id=>Number.isFinite(prices[id]));
-      tot.textContent=complete?'Hardware allowance '+money(total)+(sheetTotal!==null?' · Sheets and hardware '+money(total+sheetTotal):''):'Enter a unit price for each fitting.';
+    root.append(el('h3','Fittings in your kit'));
+    const t=table(['Fitting','Quantity']);
+    for(const [id,quantity] of Object.entries(counts)){
+      const row=t.tBodies[0].insertRow();
+      row.insertCell().textContent=itemName(id,brace);row.insertCell().textContent=quantity;
     }
-    for(const [id,[name,,url]] of Object.entries(supplies)){
-      if(!counts[id])continue;
-      const row=t.tBodies[0].insertRow(),cell=row.insertCell();
-      if(url){const a=el('a',itemName(id,brace));a.href=url;a.target='_blank';a.rel='noopener';cell.append(a);}else cell.textContent=itemName(id,brace);
-      row.insertCell().textContent=counts[id];const price=el('input');
-      Object.assign(price,{type:'number',min:0,step:'.01',value:prices[id]??''});
-      price.setAttribute('aria-label',name+' unit price in pounds');
-      price.oninput=()=>{prices[id]=price.validity.valid&&price.value!==''?price.valueAsNumber:null;refresh();};
-      row.insertCell().append(price);
-    }
-    root.append(t,tot,el('p','Add your sheet prices under Sheet layout for a combined allowance. Cutting, drilling, delivery and site-specific wall fixings are extra.','kit-caption'));
-    refresh();
-    root.append(button('Print workshop pack',print),button('Download hardware CSV',()=>exportRows([['Fitting','Quantity','Budget GBP each','Reference'],
-      ...Object.entries(counts).map(([id,q])=>[itemName(id,brace),q,prices[id]??'',supplies[id][2]||''])],'hardware',download)));
+    root.append(t,button('Print assembly pack',print),button('Download fittings list',()=>exportRows([['Fitting','Quantity'],
+      ...Object.entries(counts).map(([id,q])=>[itemName(id,brace),q])],'fittings',download)));
     root.append(el('p','Workshop prototype. Trial the joints in the actual plywood, test the assembled cabinet and fit a restraint suited to the wall before use. No load rating has been established.','kit-caption'));
   }
   function markingMap(p,face,holes){
@@ -182,21 +168,19 @@ globalThis.PlyWorkshop = (() => {
       exportRows(rows,'drilling',download);
     }));
   }
-  function printPack(root,model,design,name,prices){
+  function printPack(root,model,design,name){
     const pack=el('section',undefined,'shop-print');
     root.querySelector('.shop-print')?.remove();
     pack.append(el('h1',name),el('p','Workshop prototype · Cabinet '+[model.width,model.height,model.depth].join(' × ')+
       ' mm (W × H × D, including feet) · '+model.modules+' module(s) · '+(bracing(design)?'Corner tie rods, revision 5':'Screw-fixed frame, revision 4')));
     pack.append(PlyDrawing(model,name));
     pack.append(el('h2','Hardware for the whole design'));
-    const bill=table(['Item','Qty','Budget each']);
+    const bill=table(['Fitting','Quantity']);
     for(const [id,qty] of Object.entries(design.counts)){
       const row=bill.tBodies[0].insertRow();
-      for(const v of [itemName(id,bracing(design)),qty,Number.isFinite(prices[id])?money(prices[id]):'-'])row.insertCell().textContent=v;
+      for(const v of [itemName(id,bracing(design)),qty])row.insertCell().textContent=v;
     }
     pack.append(bill);
-    if(Object.keys(design.counts).every(id=>Number.isFinite(prices[id])))
-      pack.append(el('p','Hardware allowance '+money(Object.entries(design.counts).reduce((total,[id,n])=>total+n*prices[id],0))+'. Plywood and machining are additional.'));
     pack.append(el('h2','Assembly'));
     pack.append(el('p','Mark the front, bottom and left edges before drilling. Trial blind holes in offcuts. Fit the feet, then fasten the base to the uprights from below. Clamp the top flush and start its screws. Compare both frame diagonals. '+(bracing(design)?'Fit the two rear tie rods and their corner shoes.':'Seat the back between the caps and fix it from behind.')+' Tighten the frame by hand, then fit the shelves, doors and wall restraint.'));
     pack.append(el('p','For predrilled parts, use a 4 mm hex key for the frame, the matching insert and foot drivers, a screwdriver, a square and a tape measure. For workshop preparation, use a matched Confirmat step bit, stopped blind-hole drills and the hinge jig.'));
@@ -207,7 +191,7 @@ globalThis.PlyWorkshop = (() => {
       if(key==='brace')section.append(el('p',cornerSpec(bracing(design))));
       if(key==='connector')pack.append(el('h3','Top and base screw layout'),topFixingPlan(design));
     }
-    pack.append(el('p','Check the physical sample, tool access, hardware fit, stability and intended loads before manufacture. The hardware allowances exclude cutting, drilling, delivery and wall-specific fixings.'));
+    pack.append(el('p','Check the physical sample, tool access, hardware fit, stability and intended loads before manufacture.'));
     pack.append(el('h2','Drilling methods'));
     for(const k of new Set([...design.plans.values()].flatMap(plan=>plan.holes.map(h=>h.type))))
       pack.append(el('p',processes[k]+' — '+notes[k]));

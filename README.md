@@ -2,7 +2,7 @@
 
 A browser-based designer for modular plywood furniture. Start with a sideboard, shelving unit or bedside cabinet, edit its dimensions and panel layout, then export drawings and a parts schedule.
 
-[Open PLYBOX Studio](https://andrearoccomatta.github.io/PLYBOX-Studio/)
+[Open PLYBOX Studio](https://plybox.xyz/)
 
 ## Run locally
 
@@ -29,7 +29,7 @@ In Studio and Assembly, orbit above or below the model or use **Underside**. Fro
 
 ## Low cabinet workshop detail
 
-**Construction → Joints and fixings** opens the illustrated joints, hardware counts and editable GBP allowances. The current prototype covers independent floor-standing 18 mm plywood cabinets 300–1800 mm wide, 300–750 mm high and 250–600 mm deep. Studio also checks shelf-to-hinge clearance. Fittings stay visible across the full size range. Other configurations have a layout preview and identify which details need development.
+**Construction → Joints and fixings** opens the illustrated joints, hardware counts. The current prototype covers independent floor-standing 18 mm plywood cabinets 300–1800 mm wide, 300–750 mm high and 250–600 mm deep. Studio also checks shelf-to-hinge clearance. Fittings stay visible across the full size range. Other configurations have a layout preview and identify which details need development.
 
 - The top and base have matching rows of 7 × 50 mm Confirmats on each upright centreline. The end screws sit 64 mm from the ends of each upright on workshop-size cabinets. Deeper panels add intermediate screws to keep spacing at or below 320 mm. The base screws up into the uprights. The full-width back fits between the caps and screws into the rear edges of both sides and each divider. The outside side faces are clear.
 - Open-back modules use two satin Ø4 mm round tension rods between the four corners of the rear opening. A folded-lug shoe spans the cap and side at each corner. Two low shoes and two high shoes put the rod axes 5.5 mm apart. The 17 mm rear allowance keeps the hardware inside the specified depth. The kit calculates the threaded rod lengths, shoe angles and eight rear-edge pilots. Square the frame before snugging the four M4 locking nuts. Prototype the shoes and test the completed module for racking.
@@ -37,13 +37,15 @@ In Studio and Assembly, orbit above or below the model or use **Underside**. Fro
 - Each 38 × 20 mm foot screws into an M6 insert from below. Gauge the button-head screw against the actual recessed seat before ordering the full batch.
 - Doors have a 3 mm perimeter reveal, a 5 mm setback and a concealed magnetic push latch with a screw-on catch plate. The drilling map gives cup centres for left-hung unsprung Blum inset hinges. Plate screw positions are transferred using the mating hinge and jig. Press a door in Studio or Room to test the latch. Each door releases independently. The rear catch plate and the long TIP-ON adapter are located from the mounted hardware.
 
-**Drilling map** gives face-relative dimensions and operations for individual panels, with a whole-design CSV for the workshop. **Build sequence** shows the installation order. **Print workshop pack** combines the cut lists, finish pairs, hardware quantities, joint sections and drilling coordinates for the current design. Hardware references are linked in the bill. The sheet planner compares prefinished stock with using one unfinished stock and colouring it after cutting. Wide backs run their face grain along the cabinet width. The allowances exclude labour, shipping and site-specific wall fixings.
+**Drilling map** gives face-relative dimensions and operations for individual panels, with a whole-design CSV for the workshop. **Build sequence** shows the installation order. **Print workshop pack** combines the cut lists, finish pairs, hardware quantities, joint sections and drilling coordinates for the current design. Each stock batch matches both face finishes and the nominal panel thickness. Coloured faces are laminated before cutting. Confirm the finished board thickness, balancing face and machining clearances with the workshop before manufacture. Wide backs run their face grain along the cabinet width. The allowances exclude labour, shipping and site-specific wall fixings.
 
 Build one sample in the intended plywood before releasing a kit. Check bore depths, joint fit, foot screw engagement, door operation and stability, then establish load limits by physical testing.
 
 ## Starter kit and sheet planning
 
-The Starter cube 400 template uses a 400 mm square carcass, 400 mm deep, in 18 mm stock. The modeled spacers add 20 mm to its overall height. Use Repeat modules to explore multiples. Explore your kit lays the actual panel list out on 2440 × 1220 mm sheets with fixed grain direction, 10 mm perimeter trim and 3.2 mm saw kerf. The first-fit layout is a costing aid. It separates thicknesses and finishes, identifies oversize pieces and accepts supplier prices. Machining, edge finish, hardware, labour and delivery are additional. Build sequence highlights the selected module’s parts in order. Joint details require prototyping before manufacture.
+The sheet layout groups pieces by the two face finishes and finished stock thickness, including the latch packers. It compares straight-cut layouts on 2440 × 1220 mm sheets, allowing a 10 mm perimeter trim and a 4 mm saw kerf. Every piece follows the grain. The planner compares sheet count and reusable offcuts; it does not prove a global optimum.
+
+The header shows a live PLYBOX retail estimate. Finished-kit enquiries go through the existing PLYBOX contact form with a link to the design. Oversize panels need an individual quote.
 
 ## Material credit
 

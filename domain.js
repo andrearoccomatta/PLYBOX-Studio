@@ -14,6 +14,22 @@
   icon.rel = 'icon';
   icon.type = 'image/svg+xml';
   icon.href = logo;
+  if (new URLSearchParams(location.search).has('enquire')) {
+    const load = file => new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src=new URL(file,studio).href;script.onload=resolve;script.onerror=reject;
+      document.head.append(script);
+    });
+    const ready=document.readyState==='complete' ? Promise.resolve() :
+      new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
+    Promise.all([ready,load('model.js?v=21'),load('kit.js?v=21'),load('pricing.js?v=21'),load('enquiry.js?v=2')])
+      .then(()=>PlyEnquiry.open(logo)).catch(()=>{
+        const message=document.getElementById('form01-message'),form=document.getElementById('form01');
+        if(message)message.value='Please quote my PLYBOX design. '+location.origin+'/'+location.hash;
+        form?.scrollIntoView();
+      });
+    return;
+  }
   const frame = document.createElement('iframe');
   frame.title = 'PLYBOX Furniture Studio';
   frame.allow = 'fullscreen; clipboard-write';

@@ -1,46 +1,105 @@
-// First-fit guillotine layout. Length follows the sheet grain for every panel.
+// Grain-aligned plywood cutting layouts and assembly views.
 globalThis.PlyKit = (() => {
-  const sheetWidth = 2440, sheetHeight = 1220, trim = 10, kerf = 3.2;
 
-  function pack(model, sawKerf=kerf) {
-    const batches = new Map(), oversize = [];
-    let panels = 0;
-    for (const part of model.schedule) {
-      if (part.round) continue;
-      panels += part.qty;
-      const [width,height,thickness] = part.size;
-      const key = part.spec.stock.join('/') + '-' + thickness;
-      if (!batches.has(key)) batches.set(key, {material:part.spec.stock[0],
-        title:part.spec.stock.map(k=>Plybox.finishes[k][0]).join(' / '), thickness, panels:[], sheets:[]});
-      const batch = batches.get(key);
-      if (width > sheetWidth-2*trim || height > sheetHeight-2*trim) {
-        oversize.push(part);
-      } else {
-        for (let i=0; i<part.qty; i++) batch.panels.push({width,height,label:part.label});
+  const sheetWidth=2440, sheetHeight=1220, trim=10, kerf=4;
+  const usableWidth=sheetWidth-2*trim, usableHeight=sheetHeight-2*trim;
+
+  // Each placement splits one waste rectangle with straight saw cuts. Neither
+  // the panel grain nor the width of the saw cut changes between trials.
+  function layOut(panels, sawKerf, split, firstFit) {
+    const sheets=[], slots=[];
+    const minWidth=panels.reduce((n,p)=>Math.min(n,p.width),Infinity);
+    const minHeight=panels.reduce((n,p)=>Math.min(n,p.height),Infinity);
+    function remainder(sheet,x,y,w,h) {
+      if(w<=0 || h<=0)return;
+      const rect={x,y,w,h,sheet};
+      sheet.free.add(rect);
+      if(w>=minWidth && h>=minHeight)slots.push(rect);
+    }
+    for(const panel of panels){
+      const {width,height}=panel;
+      let best=-1, waste=Infinity, shortEdge=Infinity;
+      for(let i=0;i<slots.length;i++){
+        const r=slots[i];
+        if(r.w<width || r.h<height)continue;
+        const spare=r.w*r.h-width*height, edge=Math.min(r.w-width,r.h-height);
+        if(spare<waste || (spare===waste && edge<shortEdge)){
+          best=i;waste=spare;shortEdge=edge;
+          if(firstFit)break;
+        }
+      }
+      if(best<0){
+        const sheet={cuts:[],free:new Set(),sawCuts:4,used:0};
+        sheets.push(sheet);best=slots.length;
+        remainder(sheet,trim,trim,usableWidth,usableHeight);
+      }
+      const [r]=slots.splice(best,1), sheet=r.sheet;
+      sheet.free.delete(r);
+      sheet.cuts.push({...panel,x:r.x,y:r.y});
+      sheet.used+=width*height;
+      sheet.sawCuts+=Number(r.w>width)+Number(r.h>height);
+      const dw=r.w-width-sawKerf, dh=r.h-height-sawKerf;
+      const vertical=split==='vertical' || (split==='largest' && dw*r.h>dh*r.w);
+      remainder(sheet,r.x+width+sawKerf,r.y,dw,vertical?r.h:height);
+      remainder(sheet,r.x,r.y+height+sawKerf,vertical?width:r.w,dh);
+    }
+    let offcutScore=0,cuts=0;
+    for(const sheet of sheets){
+      // Give preference to large, usable rectangles on otherwise equal plans.
+      sheet.free=Array.from(sheet.free,({x,y,w,h})=>({x,y,w,h}));
+      for(const r of sheet.free)offcutScore+=(r.w*r.h)**2;
+      cuts+=sheet.sawCuts;
+    }
+    return {sheets,offcutScore,cuts};
+  }
+
+  function optimise(panels,sawKerf){
+    const byHeight=(a,b)=>b.height-a.height || b.width-a.width;
+    const byWidth=(a,b)=>b.width-a.width || b.height-a.height;
+    const byArea=(a,b)=>b.width*b.height-a.width*a.height || byHeight(a,b);
+    const trials=[[byHeight,'horizontal',true],[byArea,'largest',false],[byWidth,'vertical',false]];
+    if(panels.length<=500)trials.push([byHeight,'largest',false],[byWidth,'horizontal',false],
+      [byArea,'vertical',false],[byArea,'horizontal',false],[byWidth,'largest',false]);
+    let best;
+    for(const [order,split,firstFit] of trials){
+      const next=layOut([...panels].sort(order),sawKerf,split,firstFit);
+      if(!best || next.sheets.length<best.sheets.length || (next.sheets.length===best.sheets.length &&
+        (next.offcutScore>best.offcutScore || (next.offcutScore===best.offcutScore && next.cuts<best.cuts))))best=next;
+    }
+    return best.sheets;
+  }
+
+  function pack(model,sawKerf=kerf){
+    const batches=new Map(),oversize=[];
+    let panels=0;
+    for(const part of model.schedule){
+      if(part.round)continue;
+      panels+=part.qty;
+      const [width,height,thickness]=part.size,stock=part.spec.stock,key=stock.join('/')+'-'+thickness;
+      if(!batches.has(key))batches.set(key,{material:stock[0],stock,title:stock.map(Plybox.stockName).join(' / '),thickness,panels:[],sheets:[]});
+      if(width>usableWidth || height>usableHeight){oversize.push(part);continue;}
+      for(let n=0;n<part.qty;n++)batches.get(key).panels.push({width,height,label:part.label,id:part.id});
+    }
+    for(const batch of batches.values())batch.sheets=optimise(batch.panels,sawKerf);
+    return {batches:[...batches.values()],oversize,panels};
+  }
+
+  function productionParts(model){
+    const schedule=[];
+    for(const mod of model.modulesList){
+      for(const p of mod.kit.pieces){
+        if(!p.panel)continue;
+        const size=Plybox.partSize(p);
+        const id=mod.id+'/'+p.panel;
+        schedule.push({id,label:Plybox.panelName(p),qty:1,size,spec:Plybox.finishSpec(p)});
+        if(p.label==='Front')schedule.push({id:id+'-packer',label:'Latch packer',qty:1,size:[90,32,18],spec:{stock:['birch']}});
       }
     }
-    for (const batch of batches.values()) {
-      batch.panels.sort((a,b) => b.height-a.height || b.width-a.width);
-      for (const panel of batch.panels) {
-        let sheet, slotIndex;
-        for (const candidate of batch.sheets) {
-          slotIndex = candidate.free.findIndex(s => s.w >= panel.width && s.h >= panel.height);
-          if (slotIndex >= 0) { sheet = candidate; break; }
-        }
-        if (!sheet) {
-          sheet = {cuts:[], free:[{x:trim,y:trim,w:sheetWidth-2*trim,h:sheetHeight-2*trim}]};
-          batch.sheets.push(sheet);
-          slotIndex = 0;
-        }
-        const [slot] = sheet.free.splice(slotIndex,1);
-        sheet.cuts.push({...panel, x:slot.x, y:slot.y});
-        sheet.sawCuts=(sheet.sawCuts??4)+Number(slot.w>panel.width+.001)+Number(slot.h>panel.height+.001);
-        const spareW = slot.w-panel.width-sawKerf, spareH = slot.h-panel.height-sawKerf;
-        if (spareW > 0) sheet.free.push({x:slot.x+panel.width+sawKerf,y:slot.y,w:spareW,h:panel.height});
-        if (spareH > 0) sheet.free.push({x:slot.x,y:slot.y+panel.height+sawKerf,w:slot.w,h:spareH});
-      }
-    }
-    return {batches:[...batches.values()], oversize, panels};
+    return schedule;
+  }
+
+  function productionPlan(model){
+    return pack({schedule:productionParts(model)});
   }
 
   function element(tag, text, cls) {
@@ -50,14 +109,13 @@ globalThis.PlyKit = (() => {
     return el;
   }
 
-  function show(body, model, selectedId, download, initial='stock', designName='PLYBOX',openPrice) {
-    const plan = pack(model);
+  function show(body, model, selectedId, download, initial='stock', designName='PLYBOX',white=false) {
+    const plan = productionPlan(model,white);
     const construction=PlyJoinery.designPlan(model);
-    const unitPrices=Object.fromEntries(Object.entries(PlyJoinery.supplies).map(([k,v])=>[k,v[1]]));
     const sheets = plan.batches.flatMap(batch => batch.sheets.map(sheet => ({batch,sheet})));
     const el = element;
     const stats = el('div',undefined,'kit-stats');
-    for (const [value,label] of [[model.modules,'Modules'],[plan.panels,'Panels'],
+    for (const [value,label] of [[model.modules,'Modules'],[plan.panels,'Cut pieces'],
         [sheets.length,plan.oversize.length ? 'Sheets fitted' : 'Sheets in layout']]) {
       const stat = el('div');
       stat.append(el('b',String(value)),el('small',label)); stats.append(stat);
@@ -70,12 +128,6 @@ globalThis.PlyKit = (() => {
       const b = el('button',label,'quiet bordered');
       b.type = 'button'; b.onclick = action; return b;
     }
-    const prices = new Map();
-    for(const batch of plan.batches){
-      if(batch.title===Plybox.finishes.birch[0] && globalThis.PlyPricing?.rates.birch[batch.thickness]){
-        prices.set(batch,PlyPricing.rates.birch[batch.thickness][0]);
-      }
-    }
     let page = 0, stage = 0;
     function navigate(label, render) {
       const b = control(label,() => {
@@ -86,24 +138,14 @@ globalThis.PlyKit = (() => {
     }
     const stockTab = navigate('Sheet layout', stock);
     const hardwareTab=navigate('Joints & hardware',()=>{
-      const complete=!plan.oversize.length&&plan.batches.every(b=>prices.has(b));
-      const sheetTotal=complete?plan.batches.reduce((sum,b)=>sum+b.sheets.length*prices.get(b),0):null;
-      PlyWorkshop.hardware(content,construction,unitPrices,sheetTotal,download,
-        ()=>PlyWorkshop.printPack(content,model,construction,designName,unitPrices));
+      PlyWorkshop.hardware(content,construction,download,()=>PlyWorkshop.printPack(content,model,construction,designName));
     });
     navigate('Drilling map',()=>PlyWorkshop.drilling(content,model,construction,selectedId,download));
     navigate('Build sequence', sequence);
     (initial==='hardware'?hardwareTab:stockTab).click();
 
     function stock() {
-      if(openPrice)content.append(control('Price material and cutting',openPrice));
-      content.append(el('p','2440 × 1220 mm stock · 10 mm edge trim · 3.2 mm saw kerf. Grain runs along the sheet.','kit-caption'));
-      if(plan.batches.length>1 && !plan.oversize.length){
-        const raw=pack({...model,schedule:model.schedule.map(row=>({...row,spec:{...row.spec,stock:['birch']}}))});
-        const rawSheets=raw.batches.reduce((sum,b)=>sum+b.sheets.length,0);
-        if(rawSheets<sheets.length)content.append(el('p','Buying unfinished plywood and applying the colours after cutting uses '+
-          rawSheets+' sheet'+(rawSheets===1?'':'s')+' in this layout. Buying prefinished stock uses '+sheets.length+'. Allow separately for the finish and the work.','kit-caption'));
-      }
+      content.append(el('p','Each sheet has a matching thickness and finish on both faces. Coloured faces are laminated. The grain runs along the 2440 mm edge.','kit-caption'));
       if (plan.oversize.length) content.append(el('p','Too large for this stock with the selected grain direction: ' +
         plan.oversize.map(p => p.qty+' × '+p.label+' ('+p.size.slice(0,2).join(' × ')+' mm)').join(', ')+'.','kit-warning'));
       if (sheets.length) {
@@ -117,7 +159,7 @@ globalThis.PlyKit = (() => {
         controls.append(prev,label,next); content.append(controls,diagram,legend);
         function refresh() {
           const {batch,sheet}=sheets[page], ctx=diagram.getContext('2d');
-          label.textContent='Sheet '+(page+1)+' of '+sheets.length;
+          label.textContent='Sheet '+(page+1)+' of '+sheets.length+' · '+Math.round(100*sheet.used/(sheetWidth*sheetHeight))+'% used';
           prev.disabled=page===0; next.disabled=page===sheets.length-1;
           ctx.fillStyle='#e8e5dc'; ctx.fillRect(0,0,976,488);
           ctx.save(); ctx.scale(.4,.4);
@@ -132,32 +174,20 @@ globalThis.PlyKit = (() => {
               ctx.fillText(cut.label,cut.x+14,cut.y+43,cut.width-28);
             }
           }
+          const offcut=sheet.free.reduce((largest,r)=>!largest||r.w*r.h>largest.w*largest.h?r:largest,null);
+          if(offcut && offcut.w>=250 && offcut.h>=120){
+            ctx.strokeStyle='#81877b';ctx.setLineDash([12,10]);ctx.lineWidth=2;
+            ctx.strokeRect(offcut.x+3,offcut.y+3,offcut.w-6,offcut.h-6);
+            ctx.fillStyle='#565c51';ctx.font='30px sans-serif';
+            ctx.fillText('Reusable offcut',offcut.x+12,offcut.y+40,offcut.w-24);
+          }
           ctx.restore();
           legend.textContent=batch.title+' · '+batch.thickness+' mm · '+
             [...names].map(([name,n])=>n+' × '+name).join(' · ');
+          if(offcut && offcut.w>=250 && offcut.h>=120)legend.textContent+=' · Largest offcut '+offcut.w+' × '+offcut.h+' mm';
           diagram.setAttribute('aria-label',label.textContent+'. '+legend.textContent);
         }
         refresh();
-      }
-      if (!plan.oversize.length && sheets.length) {
-        const details = el('details',undefined,'kit-cost');
-        details.append(el('summary','Estimate sheet cost'));
-        details.append(el('p','Enter your supplier’s price per sheet. This covers sheet stock only.','kit-caption'));
-        const total = el('strong'); total.setAttribute('aria-live','polite');
-        function updateCost() {
-          const complete = plan.batches.every(b => prices.has(b));
-          total.textContent=complete ? 'Sheet stock total  '+new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(
-            plan.batches.reduce((sum,b)=>sum+b.sheets.length*prices.get(b),0)) : 'Enter a price for each stock type.';
-        }
-        for(const batch of plan.batches) {
-          const label=el('label',batch.title+' · '+batch.thickness+' mm · £/sheet','row');
-          const input=el('input');input.type='number';input.min='0';input.step='0.01';input.placeholder='0.00';
-          if(prices.has(batch))input.value=prices.get(batch);
-          input.oninput=()=>{ if(input.value!=='' && input.validity.valid)prices.set(batch,input.valueAsNumber);
-            else prices.delete(batch);updateCost(); };
-          label.append(input);details.append(label);
-        }
-        updateCost();details.append(total);content.append(details);
       }
     }
 
@@ -222,5 +252,5 @@ globalThis.PlyKit = (() => {
       refresh();
     }
   }
-  return {pack, show};
+  return {pack, productionParts, productionPlan, show};
 })();
