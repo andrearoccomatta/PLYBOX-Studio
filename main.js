@@ -65,7 +65,7 @@
   const undo = [],
     redo = [];
   let viewMode = '3d';
-  const view = PlyView.create($('furniture'), $('shadow'), $('guides')),
+  const view = PlyView.create($('furniture'), $('shadow'), $('guides'), draw),
     pose = view.pose;
 
   function draw() {
@@ -423,6 +423,9 @@
 
   function sceneUI() {
     area.dataset.scene=sceneMode;
+    $('scene-mode').value=sceneMode;
+    for(const button of document.querySelectorAll('[data-mode]'))
+      button.setAttribute('aria-pressed',String(button.dataset.mode === sceneMode));
     $('assembly-tools').hidden = sceneMode !== 'assembly';
     $('interaction-hint').textContent = sceneMode === 'assembly' ? 'Click a part · Drag to orbit' :
       'Click a bay · Drag to orbit';
@@ -439,6 +442,10 @@
   }
   $('scene-mode').onchange = () => {
     sceneMode = $('scene-mode').value;
+    sceneUI();
+  };
+  for(const button of document.querySelectorAll('[data-mode]')) button.onclick = () => {
+    sceneMode = button.dataset.mode;
     sceneUI();
   };
   $('spread').oninput = () => {
@@ -645,6 +652,7 @@
     }
   }
   $('library').onclick = showLibrary;
+  $('kit').onclick = () => PlyKit.show(dialog('Explore your kit'), model, selected?.id);
 
   function download(content, type, ext) {
     const url = URL.createObjectURL(new Blob([content], {

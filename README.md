@@ -21,6 +21,14 @@ Select a bay on the front of the model to edit its front, finish and shelf count
 
 Room view includes a 100 mm skirting board, floorboards and a pair of A5 books on modules large enough to hold them. Assembly isolates the selected module (the first by default). Move the Explode slider and select a part for its nominal size, material and quantity across the design. Separation is illustrative.
 
+## Starter kit and sheet planning
+
+The Starter cube 400 template uses a 400 mm square carcass, 400 mm deep, in 18 mm stock. The modeled spacers add 20 mm to its overall height. Use Repeat modules to explore multiples. Explore your kit lays the actual panel list out on 2440 × 1220 mm sheets with fixed grain direction, 10 mm perimeter trim and 3.2 mm saw kerf. The first-fit layout is a costing aid. It separates thicknesses and finishes, identifies oversize pieces and accepts supplier prices. Machining, edge finish, hardware, labour and delivery are additional. Build sequence highlights the selected module’s parts in order. Joint details require prototyping before manufacture.
+
+## Material credit
+
+The locally served face maps are colour-graded derivatives of [Plywood by Rob Tuytel for Poly Haven](https://polyhaven.com/a/plywood), licensed [CC0](https://polyhaven.com/license). The face covers a 500 mm field. The edge map combines photographic strips and a modeled laminate stack. Its layer count is illustrative. The high-resolution face is 4096 × 4096, with a 1024 × 1024 version for constrained devices.
+
 ## Source
 
 `model.js` defines the configuration, dimensional rules, module solids and quantities. `renderer.js` draws those solids with WebGL and a Canvas fallback. `drawing.js` projects them into vector drawings. `main.js` binds the editor, local storage and exports.

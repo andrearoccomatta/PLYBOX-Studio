@@ -46,6 +46,16 @@ globalThis.Plybox = (() => {
       d: 360,
       front: 'closed',
       finish: 'forest'
+    },
+    starter: {
+      ...common,
+      name: 'Starter cube 400',
+      w: 400,
+      h: 400,
+      d: 400,
+      front: 'open',
+      finish: 'birch',
+      shelves: false
     }
   };
   const bounds = {

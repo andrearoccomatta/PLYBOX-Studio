@@ -72,7 +72,7 @@ globalThis.StudioScene = (() => {
     const [w, h, d] = m.unit;
     const pieces = mod.kit.pieces.map(p => {
       const next = {
-        ...p
+        ...p, grainOffset: PlyView.grainOffset(p)
       };
       const side = Math.sign(p.x);
       switch (p.label) {

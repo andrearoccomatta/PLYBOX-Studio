@@ -66,7 +66,7 @@ globalThis.PlyView = (() => {
         size = [sx, sy, sz],
         bevel = Math.min(1.25, Math.min(...size) / 6);
       const grainAxis = p.grain === 1 ? 0 : 1;
-      const phase = Math.sin(x * .17 + y * .11 + z * .23) * 240;
+      const phase = p.grainOffset ?? grainOffset(p);
 
       function point(index, locked) {
         return centre.map((v, i) => v + ((index & (1 << i)) ? 1 : -1) * (size[i] / 2 - (locked.includes(
@@ -132,6 +132,32 @@ globalThis.PlyView = (() => {
   }
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const light = [-.35, .82, .45];
+  function grainOffset(p) {
+    return Math.sin(p.x * .17 + p.y * .11 + p.z * .23) * 240;
+  }
+
+  const materialImages = {};
+  function textureFace(ctx, poly, screen, image, brightness) {
+    const [a,b,c] = poly.uv;
+    const u = b[0]-a[0], v = b[1]-a[1], s = c[0]-a[0], t = c[1]-a[1];
+    const determinant = u*t-s*v;
+    if (Math.abs(determinant) < .001) return;
+    const dx = screen[1][0]-screen[0][0], dy = screen[1][1]-screen[0][1];
+    const ex = screen[2][0]-screen[0][0], ey = screen[2][1]-screen[0][1];
+    const A=(dx*t-ex*v)/determinant, B=(dy*t-ey*v)/determinant;
+    const C=(ex*u-dx*s)/determinant, D=(ey*u-dy*s)/determinant;
+    const across = poly.kind === 2 ? 19.24 : 500;
+    const along = poly.kind === 2 ? 250 : 500;
+    const pattern = ctx.createPattern(image, 'repeat');
+    if (!pattern) return;
+    pattern.setTransform(new DOMMatrix([A*along/image.width,B*along/image.width,
+      C*across/image.height,D*across/image.height,
+      screen[0][0]-A*a[0]-C*a[1],screen[0][1]-B*a[0]-D*a[1]]));
+    ctx.fillStyle = pattern;
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,' + (1-brightness) + ')';
+    ctx.fill();
+  }
 
   function painter(ctx, polys, f, instances = [
     [0, 0, 0]
@@ -155,6 +181,8 @@ globalThis.PlyView = (() => {
         ctx.lineWidth = .45;
         ctx.strokeStyle = ctx.fillStyle;
         ctx.stroke();
+        if (materialImages[p.kind] && p.points.length === 4)
+          textureFace(ctx, p, pts, materialImages[p.kind], lum);
       }
       ctx.restore();
     }
@@ -184,7 +212,8 @@ globalThis.PlyView = (() => {
       }`;
     const frag = `precision highp float;
       uniform vec4 unit;uniform vec3 eye;uniform float mmPixel;
-      uniform bool shadowPass,shadowsOn;uniform sampler2D shadowMap;varying vec3 lightCoord;
+      uniform bool shadowPass,shadowsOn,faceReady,edgeReady;
+      uniform sampler2D shadowMap,faceMap,edgeMap;varying vec3 lightCoord;
       varying vec3 base,local,N;varying vec2 tex;varying float mat;
       float hash(vec2 p){return fract(sin(dot(p,vec2(37.7,19.1)))*4375.13);}
       float noise(vec2 p){vec2 i=floor(p),s=fract(p);s=s*s*(3.-2.*s);
@@ -195,17 +224,26 @@ globalThis.PlyView = (() => {
         float diffuse=.72+.26*max(0.,dot(n,L))+.07*max(0.,n.y);
         float detail=1.-smoothstep(.8,4.,mmPixel);
         float grain=1.;
+        vec3 surface=base;
         if(mat>1.5){
+          if(edgeReady){
+            surface=texture2D(edgeMap,tex/vec2(250.,19.24)).rgb;
+          }else{
           float ply=tex.y/1.48;
           float adhesive=1.-smoothstep(.025,.15,abs(fract(ply+.5)-.5));
           grain+=detail*(.10*cos(ply*3.14159)-.16*adhesive);
+          }
         }else if(mat>.5){
+          if(faceReady){
+            surface=texture2D(faceMap,tex/500.).rgb;
+          }else{
           float bend=2.6*sin(tex.x*.005+tex.y*.015)+.7*sin(tex.x*.019);
           float ring=tex.y+bend;
           float flow=noise(vec2(tex.x*.003,tex.y*.014));
           float broad=noise(vec2(tex.x*.0035,ring*.044+flow*1.8))-.5;
           float fibre=.5+.5*sin(ring*1.02+.35*sin(tex.x*.03));
           grain+=.15*broad-.024*detail*pow(fibre,7.);
+          }
         }
         vec3 refl=reflect(-eye,n);
         float window=pow(max(0.,dot(refl,normalize(vec3(-.42,.34,.88)))),9.);
@@ -236,7 +274,7 @@ globalThis.PlyView = (() => {
           }
           diffuse*=1.-shade*.028;
         }
-        gl_FragColor=vec4((base*grain*diffuse*bounce+vec3(1.,.98,.91)*spec)*occlusion,1.);
+        gl_FragColor=vec4((surface*grain*diffuse*bounce+vec3(1.,.98,.91)*spec)*occlusion,1.);
       }`;
 
     function shader(type, src) {
@@ -269,7 +307,7 @@ globalThis.PlyView = (() => {
       offset += size;
     }
     const loc = Object.fromEntries(['right', 'up', 'eye', 'scale', 'middle', 'clipDepth', 'offset',
-      'unit', 'mmPixel','lightSpan','shadowPass','shadowsOn','shadowMap'
+      'unit', 'mmPixel','lightSpan','shadowPass','shadowsOn','shadowMap','faceMap','edgeMap','faceReady','edgeReady'
     ].map(k => [k, gl.getUniformLocation(prog, k)]));
     gl.enable(gl.DEPTH_TEST);
     // Dithering the encoded high byte would introduce false self-shadowing.
@@ -291,6 +329,17 @@ globalThis.PlyView = (() => {
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.uniform1i(loc.shadowsOn,shadowsOn?1:0);
     let dirtyShadow=true;
+    const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
+    const textures = {};
+    for (const [kind,name] of [[1,'faceMap'],[2,'edgeMap']]) {
+      gl.activeTexture(gl.TEXTURE0 + kind);
+      textures[kind] = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, textures[kind]);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([215,191,156]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.uniform1i(loc[name], kind);
+    }
+    gl.activeTexture(gl.TEXTURE0);
     function drawInstances(kits){
       for(const kit of kits)for(const offset of kit.instances){
         gl.uniform3fv(loc.offset,offset);
@@ -298,6 +347,18 @@ globalThis.PlyView = (() => {
       }
     }
     return {
+      maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      setMaterial(kind,image) {
+        gl.activeTexture(gl.TEXTURE0 + kind);
+        gl.bindTexture(gl.TEXTURE_2D, textures[kind]);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+        if(anisotropy) gl.texParameterf(gl.TEXTURE_2D,anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,
+          Math.min(16,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+        gl.uniform1i(kind === 1 ? loc.faceReady : loc.edgeReady,1);
+        gl.activeTexture(gl.TEXTURE0);
+      },
       upload(polys) {
         count = polys.reduce((n, p) => n + 3 * (p.points.length - 2), 0);
         const data = new Float32Array(count * 12);
@@ -343,7 +404,7 @@ globalThis.PlyView = (() => {
     };
   }
 
-  function create(canvas, background, overlay) {
+  function create(canvas, background, overlay, onMaterialsChanged) {
     let engine;
     try {
       engine = gpu(canvas);
@@ -354,6 +415,23 @@ globalThis.PlyView = (() => {
       const next = canvas.cloneNode(false);
       canvas.replaceWith(next);
       canvas = next;
+    }
+    const full = (engine?.maxTexture ?? 4096) >= 4096 && !navigator.connection?.saveData;
+    for(const [kind,filename] of [[1,full ? 'plywood-face-4k.webp' : 'plywood-face-1k.webp'],[2,'plywood-edge.webp']]){
+      const picture = new Image();
+      picture.onload = () => {
+        let bitmap = picture;
+        if(engine && picture.width > engine.maxTexture) {
+          bitmap = document.createElement('canvas');
+          bitmap.width = engine.maxTexture;
+          bitmap.height = Math.max(1,picture.height * bitmap.width / picture.width);
+          bitmap.getContext('2d').drawImage(picture,0,0,bitmap.width,bitmap.height);
+        }
+        materialImages[kind] = bitmap;
+        engine?.setMaterial(kind,bitmap);
+        onMaterialsChanged?.();
+      };
+      picture.src = filename;
     }
     let model, source, batches, selected = null,
       scene = 'studio',
@@ -523,6 +601,7 @@ globalThis.PlyView = (() => {
     create,
     mesh,
     frame,
-    painter
+    painter,
+    grainOffset
   };
 })();

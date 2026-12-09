@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
   <title>PLYBOX — Furniture Studio</title>
-  <link rel="stylesheet" href="styles.css?v=2">
-  <script defer src="model.js?v=2"></script>
-  <script defer src="scene.js?v=2"></script>
-  <script defer src="renderer.js?v=2"></script>
-  <script defer src="drawing.js?v=2"></script>
-  <script defer src="main.js?v=2"></script>
+  <link rel="stylesheet" href="styles.css?v=3">
+  <script defer src="model.js?v=3"></script>
+  <script defer src="scene.js?v=3"></script>
+  <script defer src="renderer.js?v=3"></script>
+  <script defer src="drawing.js?v=3"></script>
+  <script defer src="kit.js?v=3"></script>
+  <script defer src="main.js?v=3"></script>
 </head>
 <body>
   <header class="topbar">
@@ -28,7 +29,11 @@
           <div class="eyeline"><span></span> MODULAR FURNITURE</div>
           <h1 id="design-title">Low sideboard</h1>
         </div>
-        <div class="scene-actions"><label class="scene-label"><span class="sr-only">Preview
+        <div class="scene-actions"><div class="environment-switch" role="group" aria-label="Preview views">
+            <button type="button" data-mode="studio" aria-pressed="true">Studio</button>
+            <button type="button" data-mode="room" aria-pressed="false">Room</button>
+            <button type="button" data-mode="assembly" aria-pressed="false">Assembly</button>
+          </div><label class="scene-label"><span class="sr-only">Preview
               environment</span><select id="scene-mode">
               <option value="studio">Studio</option>
               <option value="room">Room</option>
@@ -116,7 +121,7 @@
         </section>
         <button id="reset" class="reset quiet"><i data-icon="reset"></i>Reset to low sideboard</button>
       </div>
-      <div class="inspector-foot"><button class="dark full" id="schedule"><i data-icon="list"></i> Design
+      <div class="inspector-foot"><button class="kit-open quiet bordered full" id="kit">Explore your kit</button><button class="dark full" id="schedule"><i data-icon="list"></i> Design
           specification <span>↗</span></button></div>
     </aside>
     <section class="readout" aria-label="Overall design dimensions">

@@ -1078,6 +1078,32 @@ th:last-child {
   font-weight: 600;
   font-size: 12px
 }
+.environment-switch,.kit-nav {
+  display:flex; gap:2px; padding:3px; border:1px solid var(--line);
+  border-radius:6px; background:#ecebe5
+}
+.environment-switch button,.kit-nav button {border:0;border-radius:4px;background:transparent;min-height:32px;padding:0 11px}
+.environment-switch button[aria-pressed=true],.kit-nav button[aria-pressed=true] {background:#fffefb;box-shadow:0 1px 3px #302b191f}
+@media(min-width:1100px){.scene-label{display:none}}
+@media(max-width:1099px){.environment-switch{display:none}}
+.kit-open {margin-bottom:7px}
+.kit-stats {display:grid;grid-template-columns:repeat(3,1fr);margin:4px 0 16px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.kit-stats b,.kit-stats small {display:block}
+.kit-stats b {font-size:27px;font-weight:550;font-variant-numeric:tabular-nums}
+.kit-stats small,.kit-caption {color:#58594e;font-size:13px}
+.kit-caption {line-height:1.5;margin:10px 0}
+.kit-nav {width:fit-content}
+.kit-page {display:flex;align-items:center;justify-content:space-between;margin:14px 0 8px}
+.kit-page strong {font-size:13px}
+.kit-page button {min-height:35px}
+.stock-diagram,.build-diagram {display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:4px}
+.build-diagram {background:#f4f1e9}
+.kit-content h3 {margin:12px 0 0}
+.kit-warning {color:#803f26;background:#f7eee4;padding:10px;font-size:13px}
+.kit-cost {margin-top:15px;border-top:1px solid var(--line);padding-top:12px}
+.kit-cost summary {cursor:pointer;font-weight:600}
+.kit-cost input {width:90px;padding:6px;text-align:right;border:1px solid var(--line);border-radius:4px}
+.kit-cost strong {display:block;margin-top:12px}
 
 .sr-only {
   position: absolute;
