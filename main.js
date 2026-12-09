@@ -59,6 +59,9 @@
   let state = decode(location.hash) || normalise(get('draft', presets.sideboard)),
     model, tick = 0,
     showDims = false;
+  let selected = null,
+    sceneMode = 'studio',
+    spread = .6;
   const undo = [],
     redo = [];
   let viewMode = '3d';
@@ -87,6 +90,23 @@
   }
 
   function update(patch, record = true) {
+    // A whole-design control replaces just the corresponding local overrides.
+    const clear = [];
+    if ('finish' in patch) clear.push('finish');
+    if ('front' in patch || 'bayMask' in patch) clear.push('closed');
+    if ('shelves' in patch) clear.push('shelves');
+    if (clear.length && !('edits' in patch)) {
+      const edits = {};
+      for (const [key, data] of Object.entries(state.edits)) {
+        const filtered = Object.fromEntries(Object.entries(data).filter(([field]) => !clear.includes(
+          field)));
+        if (Object.keys(filtered).length) edits[key] = filtered;
+      }
+      patch = {
+        ...patch,
+        edits
+      };
+    }
     const next = normalise({
       ...state,
       ...patch
@@ -220,6 +240,96 @@
     [key]: key === 't' ? Number($(key).value) : key === 'front' ? $(key).value : $(key).checked
   });
 
+  function selectionKey(s) {
+    return s ? s.id + '.' + s.bay : '';
+  }
+
+  function selectBay(s, focus = false) {
+    selected = s;
+    view.setSelection(s);
+    bayUI();
+    draw();
+    if (focus && s) {
+      const panel = $('bay-inspector');
+      panel.closest('.scroll').scrollTop = 0;
+      if (innerWidth <= 630) panel.scrollIntoView({
+        block: 'nearest',
+        behavior: 'smooth'
+      });
+    }
+  }
+
+  function editBay(field, value) {
+    if (!selected) return;
+    const key = selectionKey(selected);
+    update({
+      edits: {
+        ...state.edits,
+        [key]: {
+          ...state.edits[key],
+          [field]: value
+        }
+      }
+    });
+  }
+  for (const [key, [name]] of Object.entries(finishes)) $('bay-finish').add(new Option(name, key));
+  $('bay-closed').onchange = () => editBay('closed', $('bay-closed').checked);
+  $('bay-finish').onchange = () => editBay('finish', $('bay-finish').value);
+  $('bay-shelves').onchange = () => editBay('shelves', Number($('bay-shelves').value));
+  $('clear-bay').onclick = () => selectBay(null);
+  $('inherit-bay').onclick = () => {
+    const edits = {...state.edits};
+    delete edits[selectionKey(selected)];
+    update({edits});
+  };
+  $('choose-bay').onchange = () => {
+    const key = $('choose-bay').value;
+    if (!key) {
+      selectBay(null);
+      return;
+    }
+    const parts = key.split('.');
+    const bay = Number(parts.pop());
+    selectBay({
+      id: parts.join('.'),
+      bay
+    }, true);
+  };
+
+  function bayUI() {
+    const keys = model.modulesList.map(v => v.id).join('/') + '#' + model.cols;
+    const chooser = $('choose-bay');
+    if (chooser.dataset.keys !== keys) {
+      chooser.dataset.keys = keys;
+      chooser.replaceChildren(new Option('Select a bay', ''));
+      model.modulesList.forEach((mod, i) => mod.bays.forEach((_, j) => {
+        const label = (model.modules > 1 ? 'Module ' + (i + 1) + ' · ' : '') + 'Bay ' + (j + 1);
+        chooser.add(new Option(label, mod.id + '.' + j));
+      }));
+    }
+    const index = selected ? model.modulesList.findIndex(m => m.id === selected.id) : -1;
+    const bay = model.modulesList[index]?.bays[selected?.bay];
+    if (!bay) {
+      selected = null;
+      view.setSelection(null);
+    }
+    chooser.value = selectionKey(selected);
+    $('bay-inspector').hidden = !bay;
+    if (!bay) return;
+    $('bay-title').textContent = (model.modules > 1 ? 'Module ' + (index + 1) + ' · ' : '') + 'Bay ' + (
+      selected.bay + 1);
+    $('bay-closed').checked = bay.closed;
+    $('inherit-bay').disabled = !Object.hasOwn(state.edits, selectionKey(selected));
+    $('bay-finish').value = bay.finish;
+    $('bay-finish').disabled = !bay.closed;
+    const shelves = $('bay-shelves');
+    if (shelves.options.length !== model.maxShelves + 1) {
+      shelves.replaceChildren();
+      for (let i = 0; i <= model.maxShelves; i++) shelves.add(new Option(String(i), String(i)));
+    }
+    shelves.value = String(bay.shelves);
+  }
+
   function sync() {
     $('design-title').textContent = state.name;
     for (const k of ['w', 'h', 'd']) {
@@ -244,6 +354,8 @@
     $('redo').disabled = !redo.length;
     model = build(state);
     view.setModel(model);
+    bayUI();
+    if (sceneMode === 'assembly') $('part-info').textContent = 'Select a part to inspect';
     const bays = $('bays');
     bays.replaceChildren();
     if (state.front === 'custom')
@@ -276,6 +388,7 @@
   $('undo').onclick = () => travel(undo, redo);
   $('redo').onclick = () => travel(redo, undo);
   $('reset').onclick = () => {
+    selectBay(null);
     update(presets.sideboard);
     camera('3d');
   };
@@ -301,12 +414,46 @@
 
   function orbit(dx, dy) {
     pose.yaw -= dx * .009;
+    if (sceneMode === 'room') pose.yaw = Math.max(-1.12, Math.min(1.12, pose.yaw));
     pose.pitch = Math.min(1.38, Math.max(.015, pose.pitch + dy * .008));
     viewMode = '3d';
     cameraUI();
     draw();
   }
+
+  function sceneUI() {
+    area.dataset.scene=sceneMode;
+    $('assembly-tools').hidden = sceneMode !== 'assembly';
+    $('interaction-hint').textContent = sceneMode === 'assembly' ? 'Click a part · Drag to orbit' :
+      'Click a bay · Drag to orbit';
+    $('part-info').textContent = 'Select a part to inspect';
+    $('dimensions').disabled = sceneMode === 'assembly';
+    if (sceneMode === 'room') {
+      pose.pitch = .22;
+      pose.yaw = .36;
+      viewMode = '3d';
+      cameraUI();
+    }
+    view.setScene(sceneMode, spread);
+    draw();
+  }
+  $('scene-mode').onchange = () => {
+    sceneMode = $('scene-mode').value;
+    sceneUI();
+  };
+  $('spread').oninput = () => {
+    spread = Number($('spread').value) / 100;
+    view.setScene(sceneMode, spread);
+    draw();
+  };
+  let tap;
   area.onpointerdown = e => {
+    if (e.button !== 0) return;
+    tap = points.size ? null : {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY
+    };
     area.setPointerCapture(e.pointerId);
     points.set(e.pointerId, [e.clientX, e.clientY]);
   };
@@ -315,6 +462,12 @@
     if (!last) return;
     const next = [e.clientX, e.clientY];
     points.set(e.pointerId, next);
+    if (tap && Math.hypot(next[0] - tap.x, next[1] - tap.y) < 5) return;
+    if (tap) {
+      last[0] = tap.x;
+      last[1] = tap.y;
+      tap = null;
+    }
     if (points.size === 1) orbit(next[0] - last[0], next[1] - last[1]);
     else if (points.size === 2) {
       const other = [...points.entries()].find(([id]) => id !== e.pointerId)[1];
@@ -322,7 +475,29 @@
       zoomBy(dist(next) / Math.max(1, dist(last)));
     }
   };
-  area.onpointerup = area.onpointercancel = area.onlostpointercapture = e => points.delete(e.pointerId);
+  area.onpointerup = e => {
+    points.delete(e.pointerId);
+    if (tap?.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 5) {
+      const rect = area.getBoundingClientRect(),
+        hit = view.hit(e.clientX - rect.left, e.clientY - rect.top);
+      if (sceneMode === 'assembly') {
+        const p = hit?.part;
+        const quantity = p && model.schedule.find(row => row.label === p.label && row.material === p
+          .material && row.size.join() === Plybox.partSize(p).join())?.qty;
+        $('part-info').textContent = p ? p.label + ' · ' + (p.round ? 'Ø' + p.sx + ' × ' + p.sy : Plybox
+            .partSize(p).join(' × ')) + ' mm · ' + (p.round ? 'Hardware' : finishes[p.material][0]) +
+          ' · ' + quantity + ' in design' : 'Select a part to inspect';
+      } else selectBay(hit?.id ? {
+        id: hit.id,
+        bay: hit.bay
+      } : null, true);
+    }
+    tap = null;
+  };
+  area.onpointercancel = area.onlostpointercapture = e => {
+    points.delete(e.pointerId);
+    if (tap?.id === e.pointerId) tap = null;
+  };
   area.addEventListener('wheel', e => {
     e.preventDefault();
     zoomBy(Math.exp(-e.deltaY * .0015));
@@ -369,7 +544,8 @@
   });
 
   function loadDesign(p) {
-    update(p);
+    selectBay(null);
+    update(normalise(p));
     camera('3d');
     $('modal').close();
   }
@@ -506,9 +682,12 @@
   $('schedule').onclick = () => {
     const body = dialog('Design specification'),
       intro = node('div', undefined, 'spec-intro');
+    const frontFinishes = model.schedule.filter(row => row.label === 'Front').map(row => finishes[row
+      .material][0]);
     intro.append(node('strong', state.name), node('p', [model.width, model.height, model.depth].join(
         ' × ') + ' mm overall · ' + model.modules + ' module' + (model.modules === 1 ? '' : 's') +
-      ' · ' + finishes[state.finish][0] + ' fronts', 'muted'));
+      ' · ' + (frontFinishes.length ? [...new Set(frontFinishes)].join(' / ') + ' fronts' :
+        'Open front'), 'muted'));
     body.append(intro);
     const drawing = PlyDrawing(model, state.name);
     body.append(drawing);

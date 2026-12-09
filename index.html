@@ -7,6 +7,7 @@
   <title>PLYBOX — Furniture Studio</title>
   <link rel="stylesheet" href="styles.css">
   <script defer src="model.js"></script>
+  <script defer src="scene.js"></script>
   <script defer src="renderer.js"></script>
   <script defer src="drawing.js"></script>
   <script defer src="main.js"></script>
@@ -27,12 +28,20 @@
           <div class="eyeline"><span></span> MODULAR FURNITURE</div>
           <h1 id="design-title">Low sideboard</h1>
         </div>
-        <button id="presets" class="quiet bordered"><i data-icon="grid"></i>Templates</button>
+        <div class="scene-actions"><label class="scene-label"><span class="sr-only">Preview
+              environment</span><select id="scene-mode">
+              <option value="studio">Studio</option>
+              <option value="room">Room</option>
+              <option value="assembly">Assembly</option>
+            </select></label><button id="presets" class="quiet bordered"><i
+              data-icon="grid"></i>Templates</button></div>
       </div>
       <div class="canvas-area" tabindex="0" role="group"
         aria-label="Furniture model. Drag or use arrow keys to orbit. Use plus and minus to zoom.">
         <canvas id="shadow"></canvas><canvas id="furniture"></canvas><canvas id="guides"></canvas>
       </div>
+      <div id="assembly-tools" hidden><label>Explode <input type="range" id="spread" min="0" max="100"
+            value="60"></label><span id="part-info" aria-live="polite">Select a part to inspect</span></div>
       <div class="view-tools">
         <div class="view-select"><button id="view-3d" aria-pressed="true"><i
               data-icon="cube"></i>3D</button><button id="view-front"
@@ -42,8 +51,8 @@
             aria-label="Zoom in">+</button><span></span><button id="dimensions" title="Show dimensions"
             aria-label="Show dimensions" aria-pressed="false"><i data-icon="ruler"></i></button></div>
       </div>
-      <div class="stage-foot"><span id="view-name">Perspective</span><span><i data-icon="orbit"></i> Drag to
-          orbit</span></div>
+      <div class="stage-foot"><span id="view-name">Perspective</span><span><i data-icon="orbit"></i> <span
+            id="interaction-hint">Click a bay · Drag to orbit</span></span></div>
     </section>
     <aside class="inspector" aria-label="Design settings">
       <div class="inspector-head">
@@ -55,6 +64,16 @@
         </div>
       </div>
       <div class="scroll">
+        <section class="bay-inspector" id="bay-inspector" hidden>
+          <div class="section-title">
+            <h3 id="bay-title">Selected bay</h3><button class="bay-close" id="clear-bay"
+              aria-label="Deselect bay">×</button>
+          </div>
+          <label class="row">Front panel<input id="bay-closed" type="checkbox" class="switch"></label>
+          <label class="row">Front finish<select id="bay-finish"></select></label>
+          <label class="row">Shelves<select id="bay-shelves"></select></label>
+          <button id="inherit-bay" class="quiet">Use design defaults</button>
+        </section>
         <section>
           <div class="section-title">
             <h3>Module dimensions</h3><span class="unit">mm</span>
@@ -77,6 +96,9 @@
               <option value="custom">Choose by bay</option>
             </select></label>
           <div id="bays" aria-label="Front panels by bay"></div>
+          <label class="row">Edit individual bay<select id="choose-bay" aria-label="Choose a bay">
+              <option value="">Select a bay</option>
+            </select></label>
           <label class="row">Plywood thickness<select id="t">
               <option value="12">12 mm</option>
               <option value="18">18 mm</option>

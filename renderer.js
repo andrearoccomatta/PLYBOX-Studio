@@ -62,21 +62,47 @@ globalThis.PlyView = (() => {
         face(top, [0, 1, 0], palette.hardware, 0, top.map(v => [v[0] - x, v[2] - z]));
         continue;
       }
-      const corners = Array.from({
-        length: 8
-      }, (_, i) => [x + ((i & 1) ? 1 : -1) * sx / 2, y + ((i & 2) ? 1 : -1) * sy / 2, z + ((i & 4) ?
-        1 : -1) * sz / 2]);
+      const centre = [x, y, z],
+        size = [sx, sy, sz],
+        bevel = Math.min(1.25, Math.min(...size) / 6);
+      const grainAxis = p.grain === 1 ? 0 : 1;
+      const phase = Math.sin(x * .17 + y * .11 + z * .23) * 240;
+
+      function point(index, locked) {
+        return centre.map((v, i) => v + ((index & (1 << i)) ? 1 : -1) * (size[i] / 2 - (locked.includes(
+          i) ? 0 : bevel)));
+      }
+
+      function surface(pts, n, axis) {
+        const edge = !p.book && axis !== p.grain,
+          along = edge ? 3 - axis - p.grain : (grainAxis === axis ? (axis + 1) % 3 : grainAxis),
+          across = edge ? p.grain : 3 - axis - along;
+        const uv = pts.map(pt => [pt[along] - centre[along] + phase, pt[across] - centre[across] + (edge ?
+          size[p.grain] / 2 : phase * .37)]);
+        face(pts, n, edge ? palette.edge : palette[p.material], edge ? 2 : (p.material === 'birch' ? 1 :
+          0), uv);
+      }
       for (const [axis, sign, indices] of faces) {
         const n = [0, 0, 0];
         n[axis] = sign;
-        const pts = indices.map(i => corners[i]);
-        const isEdge = axis !== p.grain;
-        const k = isEdge ? 2 : (p.material === 'birch' ? 1 : 0);
-        const primary = axis === 0 ? 2 : 0,
-          secondary = axis === 1 ? 2 : 1;
-        const uv = pts.map(pt => isEdge ? [pt[(3 - axis - p.grain)], pt[p.grain]] : [pt[primary], pt[
-          secondary]]);
-        face(pts, n, isEdge ? palette.edge : palette[p.material], k, uv);
+        surface(indices.map(i => point(i, [axis])), n, axis);
+      }
+      // Each pair of adjacent faces shares a narrow physical chamfer.
+      for (let axis = 0; axis < 3; axis++)
+        for (let other = axis + 1; other < 3; other++)
+          for (const sa of [0, 1])
+            for (const sb of [0, 1]) {
+              const i = (sa << axis) | (sb << other),
+                j = i | (1 << (3 - axis - other));
+              const n = [0, 0, 0];
+              n[axis] = (sa ? 1 : -1) * Math.SQRT1_2;
+              n[other] = (sb ? 1 : -1) * Math.SQRT1_2;
+              surface([point(i, [axis]), point(j, [axis]), point(j, [other]), point(i, [other])], n,
+                axis === p.grain ? other : axis);
+            }
+      for (let i = 0; i < 8; i++) {
+        const n = [0, 1, 2].map(axis => ((i & (1 << axis)) ? 1 : -1) / Math.sqrt(3));
+        surface([point(i, [0]), point(i, [1]), point(i, [2])], n, (p.grain + 1) % 3);
       }
     }
     return polys;
@@ -142,21 +168,76 @@ globalThis.PlyView = (() => {
     });
     if (!gl) return null;
     const vert = `attribute vec3 pos,normal,colour;attribute vec2 uv;attribute float kind;
-    uniform vec3 right,up,eye,offset;uniform vec2 scale;uniform float middle,clipDepth;
-    varying vec3 tint,local;varying vec2 tex;varying float mat;
-    void main(){local=pos;vec3 pt=pos+offset-vec3(0.,middle,0.);gl_Position=vec4(dot(pt,right)*scale.x,dot(pt,up)*scale.y,-dot(pt,eye)/clipDepth,1.);
-    tint=colour*(.77+.23*max(0.,dot(normal,vec3(-.35,.82,.45))));tex=uv;mat=kind;}`;
-    const frag = `precision highp float;uniform vec4 unit;varying vec3 tint,local;varying vec2 tex;varying float mat;
-    void main(){float shade=1.;
-    if(mat>1.5){shade=1.+.038*cos(tex.y*1.4)+.018*cos(tex.y*2.8);}
-    else if(mat>.5){float wave=tex.y*.34+sin(tex.x*.011+tex.y*.023)*1.4+sin(tex.x*.036)*.3;
-    shade=1.+.012*sin(wave)+.007*sin(wave*2.3)+.020*sin(tex.y*.029+sin(tex.x*.005));}
-    float inset=min(min(unit.x*.5-abs(local.x),local.y-20.),min(unit.y+20.-local.y,unit.z*.5-local.z));
-    float recessed=smoothstep(0.,unit.w*.65,inset);
-    float cavity=.11+.33*smoothstep(4.,unit.z*.88,unit.z*.5-local.z);
-    float vertical=clamp((local.y-20.)/unit.y,0.,1.);
-    float finishLight=.975+.035*vertical+.012*sin(local.x*.002);
-    gl_FragColor=vec4(tint*shade*(1.-cavity*recessed)*finishLight,1.);}`;
+      uniform vec3 right,up,eye,offset;uniform vec2 scale;uniform float middle,clipDepth,lightSpan;
+      uniform bool shadowPass;
+      varying vec3 lightCoord;
+      varying vec3 base,local,N;varying vec2 tex;varying float mat;
+      void main(){
+        local=pos;vec3 pt=pos+offset-vec3(0.,middle,0.);
+        gl_Position=vec4(dot(pt,right)*scale.x,dot(pt,up)*scale.y,-dot(pt,eye)/clipDepth,1.);
+        vec3 light=normalize(vec3(-.54,.82,.69));
+        vec3 across=normalize(cross(vec3(0.,1.,0.),light));
+        vec3 clip=vec3(dot(pt,across),dot(pt,cross(light,across)),-dot(pt,light))/lightSpan;
+        lightCoord=clip*.5+.5;
+        if(shadowPass)gl_Position=vec4(clip,1.);
+        base=colour;N=normal;tex=uv;mat=kind;
+      }`;
+    const frag = `precision highp float;
+      uniform vec4 unit;uniform vec3 eye;uniform float mmPixel;
+      uniform bool shadowPass,shadowsOn;uniform sampler2D shadowMap;varying vec3 lightCoord;
+      varying vec3 base,local,N;varying vec2 tex;varying float mat;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(37.7,19.1)))*4375.13);}
+      float noise(vec2 p){vec2 i=floor(p),s=fract(p);s=s*s*(3.-2.*s);
+        return mix(mix(hash(i),hash(i+vec2(1.,0.)),s.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),s.x),s.y);}
+      void main(){
+        if(shadowPass){float z=gl_FragCoord.z*255.;gl_FragColor=vec4(floor(z)/255.,fract(z),0.,1.);return;}
+        vec3 n=normalize(N);vec3 L=normalize(vec3(-.54,.82,.69));
+        float diffuse=.72+.26*max(0.,dot(n,L))+.07*max(0.,n.y);
+        float detail=1.-smoothstep(.8,4.,mmPixel);
+        float grain=1.;
+        if(mat>1.5){
+          float ply=tex.y/1.48;
+          float adhesive=1.-smoothstep(.025,.15,abs(fract(ply+.5)-.5));
+          grain+=detail*(.10*cos(ply*3.14159)-.16*adhesive);
+        }else if(mat>.5){
+          float bend=2.6*sin(tex.x*.005+tex.y*.015)+.7*sin(tex.x*.019);
+          float ring=tex.y+bend;
+          float flow=noise(vec2(tex.x*.003,tex.y*.014));
+          float broad=noise(vec2(tex.x*.0035,ring*.044+flow*1.8))-.5;
+          float fibre=.5+.5*sin(ring*1.02+.35*sin(tex.x*.03));
+          grain+=.15*broad-.024*detail*pow(fibre,7.);
+        }
+        vec3 refl=reflect(-eye,n);
+        float window=pow(max(0.,dot(refl,normalize(vec3(-.42,.34,.88)))),9.);
+        float sheen=(.035+.12*window)*(mat<.5?1.:.32);
+        vec2 reflected=local.xy/unit.xy+refl.xy*2.;
+        vec2 spot=(reflected-vec2(-.48,.72))*vec2(1.6,.85);
+        float softbox=exp(-dot(spot,spot));
+        float spec=sheen*(.48+.52*clamp(local.y/unit.y,0.,1.))+.085*softbox*(mat<.5?1.:.25);
+        float recess=smoothstep(0.,unit.w*.70,min(min(unit.x*.5-abs(local.x),local.y-20.),
+          min(unit.y+20.-local.y,unit.z*.5-local.z)));
+        float depth=clamp((unit.z*.5-local.z)/unit.z,0.,1.);
+        float occlusion=1.-recess*(.09+.32*depth);
+        float bays=floor((unit.x-2.*unit.w)/500.)+1.;
+        float pitch=(unit.x-unit.w)/bays;
+        float left=mod(local.x+unit.x*.5-unit.w*.5,pitch);
+        float seam=min(left,pitch-left);
+        float contact=exp(-max(0.,seam-unit.w*.5)*.067)*.17;
+        float ends=exp(-abs(local.y-20.-unit.w)*.075)+exp(-abs(local.y-20.-unit.y+unit.w)*.075);
+        occlusion*=1.-recess*depth*(contact+.12*min(1.,ends));
+        float bounce=.965+.038*clamp(local.y/unit.y,0.,1.);
+        if(shadowsOn){
+          float shade=0.;
+          for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+            vec2 sampleDepth=texture2D(shadowMap,lightCoord.xy+vec2(float(i),float(j))*.0015).rg;
+            float cosine=abs(dot(n,L));
+            float bias=.001+.0024*sqrt(max(0.,1.-cosine*cosine))/max(.25,cosine);
+            shade+=step(dot(sampleDepth,vec2(1.,1./255.))+bias,lightCoord.z);
+          }
+          diffuse*=1.-shade*.028;
+        }
+        gl_FragColor=vec4((base*grain*diffuse*bounce+vec3(1.,.98,.91)*spec)*occlusion,1.);
+      }`;
 
     function shader(type, src) {
       const s = gl.createShader(type);
@@ -188,8 +269,34 @@ globalThis.PlyView = (() => {
       offset += size;
     }
     const loc = Object.fromEntries(['right', 'up', 'eye', 'scale', 'middle', 'clipDepth', 'offset',
-      'unit'].map(k => [k, gl.getUniformLocation(prog, k)]));
+      'unit', 'mmPixel','lightSpan','shadowPass','shadowsOn','shadowMap'
+    ].map(k => [k, gl.getUniformLocation(prog, k)]));
     gl.enable(gl.DEPTH_TEST);
+    // Dithering the encoded high byte would introduce false self-shadowing.
+    gl.disable(gl.DITHER);
+    const shadowTarget=gl.createFramebuffer(), shadowTexture=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,shadowTexture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    const depthBuffer=gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER,depthBuffer);
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,1024,1024);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,shadowTarget);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,shadowTexture,0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depthBuffer);
+    const shadowsOn=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.uniform1i(loc.shadowsOn,shadowsOn?1:0);
+    let dirtyShadow=true;
+    function drawInstances(kits){
+      for(const kit of kits)for(const offset of kit.instances){
+        gl.uniform3fv(loc.offset,offset);
+        gl.drawArrays(gl.TRIANGLES,kit.start,kit.count);
+      }
+    }
     return {
       upload(polys) {
         count = polys.reduce((n, p) => n + 3 * (p.points.length - 2), 0);
@@ -206,8 +313,22 @@ globalThis.PlyView = (() => {
               at += 12;
             }
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        dirtyShadow=true;
       },
       draw(f, w, h, m) {
+        gl.uniform1f(loc.middle,m.height/2);
+        gl.uniform1f(loc.lightSpan,Math.hypot(m.width,m.height,m.depth)*.57+60);
+        if(dirtyShadow && shadowsOn){
+          gl.bindFramebuffer(gl.FRAMEBUFFER,shadowTarget);
+          gl.bindTexture(gl.TEXTURE_2D,null);
+          gl.uniform1i(loc.shadowPass,1);
+          gl.viewport(0,0,1024,1024);
+          gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+          drawInstances(m.kits);
+          gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+          dirtyShadow=false;
+        }
+        gl.uniform1i(loc.shadowPass,0);gl.bindTexture(gl.TEXTURE_2D,shadowTexture);
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -216,29 +337,10 @@ globalThis.PlyView = (() => {
         gl.uniform1f(loc.middle, m.height / 2);
         gl.uniform1f(loc.clipDepth, m.width + m.height + m.depth);
         gl.uniform4fv(loc.unit, m.unit);
-        for (const offset of m.instances) {
-          gl.uniform3fv(loc.offset, offset);
-          gl.drawArrays(gl.TRIANGLES, 0, count);
-        }
+        gl.uniform1f(loc.mmPixel, 1 / f.scale);
+        drawInstances(m.kits);
       }
     };
-  }
-
-  function shadow(ctx, m, f) {
-    const points = [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1]
-    ].map(([x, z]) => f.project([x * m.width * .5, 0, z * m.depth * .5]));
-    ctx.save();
-    ctx.filter = 'blur(9px)';
-    ctx.fillStyle = 'rgba(53,43,30,.20)';
-    ctx.beginPath();
-    points.forEach(([x, y], i) => i ? ctx.lineTo(x, y + 5) : ctx.moveTo(x, y + 5));
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
   }
 
   function create(canvas, background, overlay) {
@@ -253,7 +355,9 @@ globalThis.PlyView = (() => {
       canvas.replaceWith(next);
       canvas = next;
     }
-    let model, polys;
+    let model, source, batches, selected = null,
+      scene = 'studio',
+      amount = .6;
     const pose = {
       yaw: .49,
       pitch: .26,
@@ -283,11 +387,27 @@ globalThis.PlyView = (() => {
         return ctx;
       }
       const bg = context(background);
-      shadow(bg, model, f);
-      if (engine) engine.draw(f, w, h, model);
-      else painter(context(canvas), polys, f, model.instances);
+      if (scene !== 'assembly') StudioScene.ground(bg, model, f, scene === 'room');
+      if (engine) engine.draw(f, w, h, {
+        ...model,
+        kits: batches.map(b => b.kit)
+      });
+      else {
+        const ctx = context(canvas);
+        const layers = batches.flatMap(batch => batch.kit.instances.map(offset => ({
+          batch,
+          offset
+        })));
+        layers.sort((a, b) => dot(a.offset, f.eye) - dot(b.offset, f.eye));
+        for (const {
+            batch,
+            offset
+          }
+          of layers) painter(ctx, batch.polys, f, [offset]);
+      }
       const info = context(overlay);
-      if (dimensions) {
+      if (scene !== 'assembly') StudioScene.outline(info, model, f, selected);
+      if (dimensions && scene !== 'assembly') {
         const {
           width: W,
           height: H,
@@ -323,13 +443,79 @@ globalThis.PlyView = (() => {
         measure([W / 2, 0, -D / 2], [W / 2, 0, D / 2], 14, 12, D + '');
       }
     }
+
+    function rebuild() {
+      if (!source) return;
+      model = scene === 'assembly' ? StudioScene.exploded(source, selected?.id, amount) : source;
+      const kits = [...model.kits];
+      if (scene === 'room' && model.unit[0] >= 245 && model.unit[2] >= 170) {
+        const off = [model.width / 2 - model.unit[0] / 2, model.height, model.depth / 2 - model.unit[2] /
+          2
+        ];
+        const books = [];
+        for (const [i, finish] of ['forest', 'ember'].entries()) {
+          for (const [y, sy, material] of [
+              [1, 2, finish],
+              [11, 18, 'chalk'],
+              [21, 2, finish]
+            ]) {
+            books.push({
+              x: i * 8,
+              y: y + i * 22,
+              z: i * 3,
+              sx: 210 - (material === 'chalk' ? 3 : 0),
+              sy,
+              sz: 148 - (material === 'chalk' ? 3 : 0),
+              grain: 1,
+              material,
+              book: true
+            });
+          }
+        }
+        kits.push({
+          pieces: books,
+          instances: [off]
+        });
+      }
+      let total = 0;
+      batches = kits.map(kit => {
+        const polys = mesh(kit),
+          count = polys.reduce((n, p) => n + (p.points.length - 2) * 3, 0);
+        const batch = {
+          kit: {
+            ...kit,
+            start: total,
+            count
+          },
+          polys
+        };
+        total += count;
+        return batch;
+      });
+      if (engine) engine.upload(batches.flatMap(b => b.polys));
+    }
     return {
       pose,
       draw,
       setModel(m) {
-        model = m;
-        polys = mesh(m);
-        if (engine) engine.upload(polys);
+        source = m;
+        rebuild();
+      },
+      setSelection(value) {
+        selected = value;
+        if (scene === 'assembly') rebuild();
+      },
+      setScene(mode, spread) {
+        scene = mode;
+        amount = spread;
+        rebuild();
+      },
+      hit(x, y) {
+        const {
+          width: w,
+          height: h
+        } = canvas.getBoundingClientRect();
+        return StudioScene.pick(model, frame(model, w, h, pose), w, h, x, y, scene === 'assembly');
       }
     };
   }

@@ -15,6 +15,12 @@ Open `index.html` in a modern browser. For link sharing or an embedded deploymen
 - Use **Save design** for named versions on the current device. A share link embeds an editable snapshot of the design. JSON export/import moves a design between browsers.
 - Open **Design specification** for a panel schedule, CSV, dimensioned SVG or printable sheet. Dimensions are nominal. Joinery, fixings, kerf, load capacity and fabrication tolerances require workshop review.
 
+## Viewing and editing
+
+Select a bay on the front of the model to edit its front, finish and shelf count. Repeated modules can have different layouts. The bay selector in Construction provides keyboard access and reaches modules behind the front row. Whole-design finish, front layout and shelving controls apply across all modules.
+
+Room view includes a 100 mm skirting board, floorboards and a pair of A5 books on modules large enough to hold them. Assembly isolates the selected module (the first by default). Move the Explode slider and select a part for its nominal size, material and quantity across the design. Separation is illustrative.
+
 ## Source
 
 `model.js` defines the configuration, dimensional rules, module solids and quantities. `renderer.js` draws those solids with WebGL and a Canvas fallback. `drawing.js` projects them into vector drawings. `main.js` binds the editor, local storage and exports.

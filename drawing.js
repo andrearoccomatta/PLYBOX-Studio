@@ -57,52 +57,52 @@ globalThis.PlyDrawing = function drawing(model, name) {
       'font-weight': 600,
       fill: '#2e342d'
     }, label));
-    // In an orthographic view only the nearest layer of identical modules is visible.
-    const nearest = Math.max(...model.instances.map(v => v[C] * c));
-    const moduleId = 'ply-drawing-' + index,
-      defs = svg('defs'),
-      group = svg('g', {
-        id: moduleId
-      });
-    const parts = model.pieces.map(s => ({
-      s,
-      xyz: [s.x, s.y, s.z],
-      size: [s.sx, s.sy, s.sz]
-    })).sort((p, q) => (p.xyz[C] - q.xyz[C]) * c);
-    for (const {
-        s,
-        xyz,
-        size
-      }
-      of parts) {
-      const colour = s.material === 'hardware' ? '#59594f' : s.material === 'birch' ? '#e7d2af' : Plybox
-        .finishes[s.material][1];
-      const attrs = {
-        fill: colour,
-        stroke: '#67675c',
-        'stroke-width': .7,
-        'vector-effect': 'non-scaling-stroke'
-      };
-      if (s.round && C === 1) group.append(svg('ellipse', {
-        ...attrs,
-        cx: xyz[A] * a,
-        cy: xyz[B] * b,
-        rx: size[A] / 2,
-        ry: size[B] / 2
-      }));
-      else group.append(svg('rect', {
-        ...attrs,
-        x: xyz[A] * a - size[A] / 2,
-        y: xyz[B] * b - size[B] / 2,
-        width: size[A],
-        height: size[B]
-      }));
-    }
-    defs.append(group);
+    const defs = svg('defs');
     sheet.append(defs);
-    for (const v of model.instances.filter(v => v[C] * c === nearest)) {
+    for (const kit of model.kits) {
+      const group = svg('g', {
+        id: 'ply-drawing-' + index + '-' + kit.index
+      });
+      const parts = kit.pieces.map(s => ({
+        s,
+        xyz: [s.x, s.y, s.z],
+        size: [s.sx, s.sy, s.sz]
+      })).sort((p, q) => (p.xyz[C] - q.xyz[C]) * c);
+      for (const {
+          s,
+          xyz,
+          size
+        }
+        of parts) {
+        const colour = s.material === 'hardware' ? '#59594f' : s.material === 'birch' ? '#e7d2af' : Plybox
+          .finishes[s.material][1];
+        const attrs = {
+          fill: colour,
+          stroke: '#67675c',
+          'stroke-width': .7,
+          'vector-effect': 'non-scaling-stroke'
+        };
+        if (s.round && C === 1) group.append(svg('ellipse', {
+          ...attrs,
+          cx: xyz[A] * a,
+          cy: xyz[B] * b,
+          rx: size[A] / 2,
+          ry: size[B] / 2
+        }));
+        else group.append(svg('rect', {
+          ...attrs,
+          x: xyz[A] * a - size[A] / 2,
+          y: xyz[B] * b - size[B] / 2,
+          width: size[A],
+          height: size[B]
+        }));
+      }
+      defs.append(group);
+    }
+    for (const mod of [...model.modulesList].sort((l, r) => (l.offset[C] - r.offset[C]) * c)) {
+      const v = mod.offset;
       sheet.append(svg('use', {
-        href: '#' + moduleId,
+        href: '#ply-drawing-' + index + '-' + mod.kit.index,
         transform: 'translate(' + (ox + (v[A] - origin[A]) * a * scale) + ' ' + (oy + (v[B] - origin[
           B]) * b * scale) + ') scale(' + scale + ')'
       }));
