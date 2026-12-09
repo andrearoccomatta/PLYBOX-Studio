@@ -110,22 +110,11 @@ i[data-icon] {
 }
 
 .brand-icon {
-  display: grid;
-  grid-template-columns: repeat(3, 5px);
-  align-items: center;
-  gap: 3px;
-  height: 26px;
-  transform: skewY(-17deg);
-  color: var(--accent)
-}
-
-.brand-icon i {
-  background: currentColor;
-  height: 21px
-}
-
-.brand-icon i:nth-child(2) {
-  height: 26px
+  display: block;
+  flex: none;
+  width: 26px;
+  height: 30px;
+  object-fit: contain;
 }
 
 .studio {
