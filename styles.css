@@ -516,8 +516,17 @@ select,
 }
 
 .wood {
-  background: repeating-linear-gradient(7deg, #e3c498, #d1ae7a 2px, #e0bf91 4px)
+  background: #d9b785 url('plywood-face-1k.webp') center / 150px
 }
+.finish-scope {display:flex;background:#eeede7;border:1px solid var(--line);border-radius:6px;padding:3px;margin:0 0 14px}
+.finish-scope button {flex:1;min-height:32px;border-radius:4px;font-size:12px}
+.finish-scope button[aria-pressed=true] {background:#fffefa;box-shadow:0 1px 3px #332e221c}
+#surface-controls {margin-bottom:14px}
+#surface-controls select {max-width:73%}
+#module-row[hidden] {display:none}
+#restore-face {padding:7px 0 0;margin-top:6px;font-size:12px}
+#pick-surface {border:1px solid var(--line);border-radius:5px;font-size:11px;padding:5px 8px}
+#pick-surface[aria-pressed=true] {background:#33362d;color:#fff}
 
 .row {
   min-height: 36px;
@@ -668,8 +677,12 @@ dialog::backdrop {
   height: 32px;
   border: 1px solid var(--line);
   border-radius: 50%;
-  font-size: 23px
+  padding: 0;
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center
 }
+.dialog-head>button svg {width:16px;height:16px;stroke-width:2}
 
 .dialog-actions {
   gap: 8px;

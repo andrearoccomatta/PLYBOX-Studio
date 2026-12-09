@@ -9,8 +9,9 @@ globalThis.PlyKit = (() => {
       if (part.round) continue;
       panels += part.qty;
       const [width,height,thickness] = part.size;
-      const key = part.material + '-' + thickness;
-      if (!batches.has(key)) batches.set(key, {material:part.material, thickness, panels:[], sheets:[]});
+      const key = part.spec.stock.join('/') + '-' + thickness;
+      if (!batches.has(key)) batches.set(key, {material:part.spec.stock[0],
+        title:part.spec.stock.map(k=>Plybox.finishes[k][0]).join(' / '), thickness, panels:[], sheets:[]});
       const batch = batches.get(key);
       if (width > sheetWidth-2*trim || height > sheetHeight-2*trim) {
         oversize.push(part);
@@ -110,7 +111,7 @@ globalThis.PlyKit = (() => {
             }
           }
           ctx.restore();
-          legend.textContent=Plybox.finishes[batch.material][0]+' · '+batch.thickness+' mm · '+
+          legend.textContent=batch.title+' · '+batch.thickness+' mm · '+
             [...names].map(([name,n])=>n+' × '+name).join(' · ');
           diagram.setAttribute('aria-label',label.textContent+'. '+legend.textContent);
         }
@@ -127,7 +128,7 @@ globalThis.PlyKit = (() => {
             plan.batches.reduce((sum,b)=>sum+b.sheets.length*prices.get(b),0)) : 'Enter a price for each stock type.';
         }
         for(const batch of plan.batches) {
-          const label=el('label',Plybox.finishes[batch.material][0]+' · '+batch.thickness+' mm · £/sheet','row');
+          const label=el('label',batch.title+' · '+batch.thickness+' mm · £/sheet','row');
           const input=el('input');input.type='number';input.min='0';input.step='0.01';input.placeholder='0.00';
           if(prices.has(batch))input.value=prices.get(batch);
           input.oninput=()=>{ if(input.value!=='' && input.validity.valid)prices.set(batch,input.valueAsNumber);
@@ -151,7 +152,7 @@ globalThis.PlyKit = (() => {
       ].map(([name,match])=>({name,parts:pieces.filter(match)})).filter(s=>s.parts.length);
       content.append(el('p','Prototype sequence for module '+(1+model.modulesList.indexOf(module))+
         '. Fixings, tool access and stability still need a physical trial.','kit-caption'));
-      const ctxCanvas=el('canvas');ctxCanvas.className='build-diagram';ctxCanvas.width=800;ctxCanvas.height=400;ctxCanvas.setAttribute('role','img');
+      const ctxCanvas=el('canvas');ctxCanvas.className='build-diagram';ctxCanvas.width=1200;ctxCanvas.height=600;ctxCanvas.setAttribute('role','img');
       const title=el('h3'), parts=el('p',undefined,'kit-caption'), controls=el('div',undefined,'kit-page'), progress=el('strong');
       progress.setAttribute('aria-live','polite');
       const prev=control('Previous',()=>{stage--;refresh();}),next=control('Next',()=>{stage++;refresh();});
@@ -164,8 +165,8 @@ globalThis.PlyKit = (() => {
           return PlyView.mesh({pieces:[part]}).map(poly=>({...poly,kind:0,colour}));
         });
         const [width,height,depth]=model.unit;
-        ctx.clearRect(0,0,ctxCanvas.width,ctxCanvas.height);
-        PlyView.painter(ctx,polys,PlyView.frame({width,height:height+20,depth},800,400,{yaw:.5,pitch:.29,zoom:.98}));
+        const f=PlyView.frame({width,height:height+20,depth},ctxCanvas.width,ctxCanvas.height,{yaw:.5,pitch:.29,zoom:.98});
+        PlyView.drawDiagram(ctx,polys,f);
         progress.textContent='Step '+(stage+1)+' of '+stages.length;
         title.textContent=current.name;
         const tally=new Map(); for(const p of current.parts)tally.set(p.label,(tally.get(p.label)||0)+1);

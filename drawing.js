@@ -74,8 +74,9 @@ globalThis.PlyDrawing = function drawing(model, name) {
           size
         }
         of parts) {
-        const colour = s.material === 'hardware' ? '#59594f' : s.material === 'birch' ? '#e7d2af' : Plybox
-          .finishes[s.material][1];
+        const finish=s.round ? 'hardware' : Plybox.faceFinish(s,'xyz'[C]+(c>0?'p':'n'));
+        const colour=finish==='hardware'?'#59594f':finish==='edge'?'#c4a77d':
+          finish==='birch'?'#e7d2af':Plybox.finishes[finish][1];
         const attrs = {
           fill: colour,
           stroke: '#67675c',

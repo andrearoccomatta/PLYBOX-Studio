@@ -20,6 +20,7 @@ globalThis.Plybox = (() => {
     front: 'mixed',
     bayMask: 0,
     edits: {},
+    surfaces: {},
     back: true,
     shelves: true,
     finish: 'ember'
@@ -81,6 +82,15 @@ globalThis.Plybox = (() => {
     if (['mixed', 'open', 'closed', 'custom'].includes(raw.front)) p.front = raw.front;
     if (Number.isInteger(raw.bayMask)) p.bayMask = raw.bayMask & 31;
     if (Object.hasOwn(finishes, raw.finish)) p.finish = raw.finish;
+    p.surfaces = {};
+    for (const [key, changes] of Object.entries(raw.surfaces || {})) {
+      if (!/^[0-9]\.[0-9]\.[01]\.(top|base|left|right|back|divider[1-4]|front[0-4]|shelf[0-4]-[1-6])$/.test(key) ||
+          !changes || typeof changes !== 'object') continue;
+      const faces = {};
+      for (const face of directions) if (typeof changes[face] === 'string' && Object.hasOwn(finishes,changes[face]))
+        faces[face] = changes[face];
+      if (Object.keys(faces).length) p.surfaces[key] = faces;
+    }
     p.edits = {};
     if (raw.edits && typeof raw.edits === 'object') {
       for (const [key, data] of Object.entries(raw.edits)) {
@@ -107,7 +117,37 @@ globalThis.Plybox = (() => {
     return size.map(value => Math.round(value * 10) / 10);
   }
 
-  function makeKit(p, bays) {
+  const directions = ['xp','xn','yp','yn','zp','zn'];
+  const faceNames = {xp:'Right',xn:'Left',yp:'Upper',yn:'Lower',zp:'Front',zn:'Rear'};
+  function faceFinish(piece, face) {
+    const timberFace = face[0] === 'xyz'[piece.grain];
+    const finish = piece.faces?.[face] ?? (timberFace ? piece.material : 'birch');
+    return !timberFace && finish === 'birch' ? 'edge' : finish;
+  }
+  function panelName(piece) {
+    const id = piece.panel;
+    const names = {top:'Top panel',base:'Base panel',left:'Left side',right:'Right side',back:'Back panel'};
+    if (Object.hasOwn(names,id)) return names[id];
+    if (id.startsWith('divider')) return 'Divider '+id.slice(7);
+    if (id.startsWith('front')) return 'Bay '+(Number(id.slice(5))+1)+' · Front';
+    const [bay,shelf] = id.slice(5).split('-');
+    return 'Bay '+(Number(bay)+1)+' · Shelf '+shelf;
+  }
+  function finishSpec(piece) {
+    if (piece.round) return {stock:[], description:'Hardware', key:'hardware'};
+    const axis = 'xyz'[piece.grain], a = axis+'p', b = axis+'n';
+    const front=faceFinish(piece,a), reverse=faceFinish(piece,b);
+    const stock=[...new Set([front,reverse])].sort();
+    const desc=front===reverse ? [finishes[front][0]] :
+      [faceNames[a]+' face '+finishes[front][0],faceNames[b]+' face '+finishes[reverse][0]];
+    for(const face of directions.filter(f=>f[0]!==axis)){
+      const value=faceFinish(piece,face);
+      if(value!=='edge') desc.push(faceNames[face]+' edge '+finishes[value][0]);
+    }
+    return {stock,description:desc.join(' · '),key:directions.map(f=>faceFinish(piece,f)).join('/')};
+  }
+
+  function makeKit(p, bays, surfaces) {
     const {
       w,
       h,
@@ -117,9 +157,11 @@ globalThis.Plybox = (() => {
     const bayWidth = (w - (bays.length + 1) * t) / bays.length;
     const pieces = [];
 
-    function add(label, x, y, z, sx, sy, sz, grain, material = 'birch', round = false) {
+    function add(label, panel, x, y, z, sx, sy, sz, grain, material = 'birch', round = false) {
       pieces.push({
         label,
+        panel,
+        faces: surfaces[panel],
         x: x - w / 2,
         y: y + 20,
         z: z - d / 2,
@@ -131,21 +173,21 @@ globalThis.Plybox = (() => {
         round
       });
     }
-    for (const y of [t / 2, h - t / 2]) add('Top / base', w / 2, y, d / 2, w, t, d, 1);
-    for (const x of [t / 2, w - t / 2]) add('Side', x, h / 2, d / 2, t, inner, d, 0);
-    if (p.back) add('Back', w / 2, h / 2, t / 2, w - 2 * t, inner, t, 2);
+    for (const y of [t / 2, h - t / 2]) add('Top / base', y<h/2?'base':'top', w / 2, y, d / 2, w, t, d, 1);
+    for (const x of [t / 2, w - t / 2]) add('Side', x<w/2?'left':'right', x, h / 2, d / 2, t, inner, d, 0);
+    if (p.back) add('Back', 'back', w / 2, h / 2, t / 2, w - 2 * t, inner, t, 2);
     for (const [c, bay] of bays.entries()) {
       const x = t + c * (bayWidth + t) + bayWidth / 2;
-      if (c > 0) add('Divider', x - bayWidth / 2 - t / 2, h / 2, (d + rear) / 2, t, inner, d - rear, 0);
+      if (c > 0) add('Divider', 'divider'+c, x - bayWidth / 2 - t / 2, h / 2, (d + rear) / 2, t, inner, d - rear, 0);
       const sd = d - rear - (p.front === 'open' && !bay.closed ? 0 : t + 10);
       for (let level = 1; level <= bay.shelves; level++)
-        add('Shelf', x, t + level * inner / (bay.shelves + 1), rear + sd / 2, bayWidth, t, sd, 1);
-      if (bay.closed) add('Front', x, h / 2, d - t / 2 - 5, bayWidth - 6, inner - 6, t, 2, bay.finish);
+        add('Shelf', 'shelf'+c+'-'+level, x, t + level * inner / (bay.shelves + 1), rear + sd / 2, bayWidth, t, sd, 1);
+      if (bay.closed) add('Front', 'front'+c, x, h / 2, d - t / 2 - 5, bayWidth - 6, inner - 6, t, 2, bay.finish);
     }
     const depthFeet = Math.max(2, Math.floor(d / 500) + 2);
     for (let c = 0; c <= bays.length; c++)
       for (let j = 0; j < depthFeet; j++)
-        add('Spacer', 40 + (w - 80) * c / bays.length, -10, 40 + (d - 80) * j / (depthFeet - 1), 30, 20,
+        add('Spacer', null, 40 + (w - 80) * c / bays.length, -10, 40 + (d - 80) * j / (depthFeet - 1), 30, 20,
           30, 1, 'hardware', true);
     return pieces;
   }
@@ -172,6 +214,12 @@ globalThis.Plybox = (() => {
       modulesList = [],
       kits = new Map(),
       schedule = new Map();
+    const moduleSurfaces=new Map();
+    for(const [key,faces] of Object.entries(p.surfaces)){
+      const split=key.lastIndexOf('.'), id=key.slice(0,split);
+      if(!moduleSurfaces.has(id))moduleSurfaces.set(id,{});
+      moduleSurfaces.get(id)[key.slice(split+1)]=faces;
+    }
     for (let z = 0; z < nz; z++)
       for (let y = 0; y < ny; y++)
         for (let x = 0; x < nx; x++) {
@@ -191,9 +239,10 @@ globalThis.Plybox = (() => {
               shelves: Math.min(maxShelves, edit.shelves ?? defaultShelves)
             };
           });
-          const key = JSON.stringify(bays);
+          const surfaces=moduleSurfaces.get(id) || {};
+          const key = JSON.stringify([bays,surfaces]);
           if (!kits.has(key)) kits.set(key, {
-            pieces: makeKit(p, bays),
+            pieces: makeKit(p, bays, surfaces),
             instances: [],
             index: kits.size
           });
@@ -213,16 +262,26 @@ globalThis.Plybox = (() => {
           label,
           material,
           round
-        } = piece, size = partSize(piece), key = [label, ...size, material].join('|');
+        } = piece, size = partSize(piece), spec = finishSpec(piece), key = [label, ...size, spec.key].join('|');
+        piece.scheduleKey = key;
         if (!schedule.has(key)) schedule.set(key, {
           label,
           size,
           material,
+          spec,
+          key,
           round,
           qty: 0
         });
         schedule.get(key).qty += kit.instances.length;
+        if (piece.faces) schedule.get(key).locations ??= [];
       }
+    for (const [i,mod] of modulesList.entries()) {
+      for (const part of mod.kit.pieces) {
+        const row=schedule.get(part.scheduleKey);
+        if(row.locations)row.locations.push((modulesList.length>1 ? 'Module '+(i+1)+' · ' : '')+panelName(part));
+      }
+    }
     return {
       pieces: modulesList[0].kit.pieces,
       instances,
@@ -261,6 +320,7 @@ globalThis.Plybox = (() => {
     presets,
     bounds,
     partSize,
+    directions,faceNames,faceFinish,panelName,finishSpec,
     normalise,
     build,
     encode,

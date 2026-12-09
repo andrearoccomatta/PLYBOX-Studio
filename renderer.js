@@ -79,8 +79,9 @@ globalThis.PlyView = (() => {
           across = edge ? p.grain : 3 - axis - along;
         const uv = pts.map(pt => [pt[along] - centre[along] + phase, pt[across] - centre[across] + (edge ?
           size[p.grain] / 2 : phase * .37)]);
-        face(pts, n, edge ? palette.edge : palette[p.material], edge ? 2 : (p.material === 'birch' ? 1 :
-          0), uv);
+        const side='xyz'[axis]+(n[axis]>0?'p':'n');
+        const material=p.book ? p.material : Plybox.faceFinish(p,side);
+        face(pts,n,palette[material],material==='edge'?2:material==='birch'?1:0,uv);
       }
       for (const [axis, sign, indices] of faces) {
         const n = [0, 0, 0];
@@ -186,6 +187,41 @@ globalThis.PlyView = (() => {
       }
       ctx.restore();
     }
+  }
+
+  // Orthographic diagrams retain the nearest triangle at each pixel, including
+  // where the base, uprights and shelves meet along a shared line.
+  function drawDiagram(ctx, polys, f) {
+    const {width,height}=ctx.canvas;
+    const pixels=ctx.createImageData(width,height);
+    const depth=new Float32Array(width*height).fill(-Infinity);
+    for(const face of polys){
+      if(dot(face.normal,f.eye)<=0)continue;
+      const pts=face.points.map(p=>[...f.project(p),dot(p,f.eye)]);
+      const lightness=.76+.24*Math.max(0,dot(light,face.normal));
+      const rgb=face.colour.map(c=>Math.round(c*lightness*255));
+      for(let i=1;i<pts.length-1;i++){
+        const [a,b,c]=[pts[0],pts[i],pts[i+1]];
+        const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1];
+        const area=bx*cy-by*cx;
+        if(Math.abs(area)<1e-8)continue;
+        const minX=Math.max(0,Math.ceil(Math.min(a[0],b[0],c[0])-.5));
+        const maxX=Math.min(width-1,Math.floor(Math.max(a[0],b[0],c[0])-.5));
+        const minY=Math.max(0,Math.ceil(Math.min(a[1],b[1],c[1])-.5));
+        const maxY=Math.min(height-1,Math.floor(Math.max(a[1],b[1],c[1])-.5));
+        for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){
+          const dx=x+.5-a[0],dy=y+.5-a[1];
+          const u=(dx*cy-dy*cx)/area,v=(bx*dy-by*dx)/area;
+          if(u<0 || v<0 || u+v>1)continue;
+          const z=a[2]+u*(b[2]-a[2])+v*(c[2]-a[2]), index=y*width+x;
+          if(z<=depth[index])continue;
+          depth[index]=z;
+          const k=index*4;
+          pixels.data[k]=rgb[0]; pixels.data[k+1]=rgb[1]; pixels.data[k+2]=rgb[2]; pixels.data[k+3]=255;
+        }
+      }
+    }
+    ctx.putImageData(pixels,0,0);
   }
 
   function gpu(canvas) {
@@ -426,7 +462,7 @@ globalThis.PlyView = (() => {
       };
       picture.src = filename;
     }
-    let model, source, batches, selected = null,
+    let model, source, batches, selected = null, surface = null,
       scene = 'studio',
       amount = .6;
     const pose = {
@@ -478,7 +514,8 @@ globalThis.PlyView = (() => {
           of layers) painter(ctx, batch.polys, f, [offset]);
       }
       const info = context(overlay);
-      if (scene !== 'assembly') StudioScene.outline(info, model, f, selected);
+      if (surface) StudioScene.surfaceMarker(info,model,f,surface);
+      else if (scene !== 'assembly') StudioScene.outline(info, model, f, selected);
       if (dimensions && scene !== 'assembly') {
         const {
           width: W,
@@ -518,7 +555,7 @@ globalThis.PlyView = (() => {
 
     function rebuild() {
       if (!source) return;
-      model = scene === 'assembly' ? StudioScene.exploded(source, selected?.id, amount) : source;
+      model = scene === 'assembly' ? StudioScene.exploded(source, surface?.id ?? selected?.id, amount) : source;
       const kits = [...model.kits];
       if (scene === 'room' && model.unit[0] >= 245 && model.unit[2] >= 170) {
         const off = [model.width / 2 - model.unit[0] / 2, model.height, model.depth / 2 - model.unit[2] /
@@ -577,23 +614,29 @@ globalThis.PlyView = (() => {
         selected = value;
         if (scene === 'assembly') rebuild();
       },
+      setSurface(value) {
+        const moduleChanged=surface?.id!==value?.id;
+        surface=value;
+        if (scene==='assembly' && moduleChanged) rebuild();
+      },
       setScene(mode, spread) {
         scene = mode;
         amount = spread;
         rebuild();
       },
-      hit(x, y) {
+      hit(x, y, parts = false) {
         const {
           width: w,
           height: h
         } = canvas.getBoundingClientRect();
-        return StudioScene.pick(model, frame(model, w, h, pose), w, h, x, y, scene === 'assembly');
+        return StudioScene.pick(model, frame(model, w, h, pose), w, h, x, y, parts || scene === 'assembly');
       }
     };
   }
   return {
     create,
     mesh,
+    drawDiagram,
     frame,
     painter,
     grainOffset

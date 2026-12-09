@@ -17,6 +17,8 @@ Open `index.html` in a modern browser. For link sharing or an embedded deploymen
 
 ## Viewing and editing
 
+Choose **Finishes → Individual surface** and click the model, or choose a module, panel and surface from the inspector. Each broad face and each of the four cut edges can have its own finish. **Both broad faces** sets the two sides together. **Restore default finish** affects only the selected surface. Each repeated module retains its own choices in saved designs, drawings and schedules. Sheet planning groups panels by both broad-face finishes and thickness. Edge finishing is specified separately from sheet cost.
+
 Select a bay on the front of the model to edit its front, finish and shelf count. Repeated modules can have different layouts. The bay selector in Construction provides keyboard access and reaches modules behind the front row. Whole-design finish, front layout and shelving controls apply across all modules.
 
 Room view includes a 100 mm skirting board, floorboards and a pair of A5 books on modules large enough to hold them. Assembly isolates the selected module (the first by default). Move the Explode slider and select a part for its nominal size, material and quantity across the design. Separation is illustrative.

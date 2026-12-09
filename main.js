@@ -65,6 +65,7 @@
   const undo = [],
     redo = [];
   let viewMode = '3d';
+  let surfaceSelection = null;
   const view = PlyView.create($('furniture'), $('shadow'), $('guides'), draw),
     pose = view.pose;
 
@@ -95,6 +96,8 @@
     if ('finish' in patch) clear.push('finish');
     if ('front' in patch || 'bayMask' in patch) clear.push('closed');
     if ('shelves' in patch) clear.push('shelves');
+    if ('finish' in patch && !('surfaces' in patch))
+      patch = {...patch, surfaces: clearFrontFaces()};
     if (clear.length && !('edits' in patch)) {
       const edits = {};
       for (const [key, data] of Object.entries(state.edits)) {
@@ -190,9 +193,8 @@
     $('size-fields').append(row);
   }
   for (const [key, [name, colour]] of Object.entries(finishes)) {
-    const b = button('', () => update({
-      finish: key
-    }), 'swatch' + (key === 'birch' ? ' wood' : ''));
+    const b = button('', () => surfaceSelection ? applySurface(key) : update({finish:key}),
+      'swatch' + (key === 'birch' ? ' wood' : ''));
     b.title = name;
     b.setAttribute('aria-label', name);
     b.id = 'finish-' + key;
@@ -244,6 +246,94 @@
     return s ? s.id + '.' + s.bay : '';
   }
 
+  function clearFrontFaces(target) {
+    const surfaces={...state.surfaces};
+    for(const [key,faces] of Object.entries(surfaces)) {
+      if(target ? key!==target : !/\.front\d$/.test(key))continue;
+      const remaining={...faces}; delete remaining.zp; delete remaining.zn;
+      if(Object.keys(remaining).length)surfaces[key]=remaining;else delete surfaces[key];
+    }
+    return surfaces;
+  }
+
+  function pickSurface(selection,focus=false) {
+    surfaceSelection=selection;
+    if(selection && selected)selectBay(null);
+    finishUI();draw();
+    if(selection && focus)$('finish-panel').scrollIntoView({block:'nearest'});
+  }
+  function defaultFace(p) {
+    return p.panel==='left' ? 'xn' : 'xyz'[p.grain]+'p';
+  }
+  function faceKeys(piece, face) {
+    return face==='both' ? ['xyz'[piece.grain]+'p','xyz'[piece.grain]+'n'] : [face];
+  }
+  function applySurface(finish) {
+    const s=surfaceSelection, key=s.id+'.'+s.panel;
+    const piece=model.modulesList.find(m=>m.id===s.id).kit.pieces.find(p=>p.panel===s.panel);
+    const surfaces={...state.surfaces}, changes={...surfaces[key]};
+    for(const face of faceKeys(piece,s.face)) {
+      const base=face[0]==='xyz'[piece.grain] ? piece.material : 'birch';
+      if(finish && finish!==base)changes[face]=finish;else delete changes[face];
+    }
+    if(Object.keys(changes).length)surfaces[key]=changes;else delete surfaces[key];
+    update({surfaces});
+  }
+  function finishUI() {
+    const active=Boolean(surfaceSelection);
+    $('surface-controls').hidden=!active;
+    $('restore-face').hidden=!active;
+    $('finish-fronts').setAttribute('aria-pressed',String(!active));
+    for(const id of ['pick-surface','finish-surface'])$(id).setAttribute('aria-pressed',String(active));
+    $('interaction-hint').textContent=active?'Click a surface · Drag to orbit':
+      sceneMode==='assembly'?'Click a part · Drag to orbit':'Click a bay · Drag to orbit';
+    let current=state.finish, label=finishes[current][0];
+    if(active) {
+      const s=surfaceSelection, mod=model.modulesList.find(m=>m.id===s.id) || model.modulesList[0];
+      s.id=mod.id;
+      $('module-row').hidden=model.modules===1;
+      $('surface-module').replaceChildren(...model.modulesList.map((m,i)=>new Option('Module '+(i+1),m.id)));
+      $('surface-module').value=mod.id;
+      const panels=mod.kit.pieces.filter(p=>p.panel);
+      const part=panels.find(p=>p.panel===s.panel) || panels.find(p=>p.panel==='top');
+      if(part.panel!==s.panel){s.panel=part.panel; s.face=defaultFace(part);}
+      $('surface-panel').replaceChildren(...panels.map(p=>new Option(Plybox.panelName(p),p.panel)));
+      $('surface-panel').value=part.panel;
+      const broad=faceKeys(part,'both');
+      const faces=[...broad,...Plybox.directions.filter(k=>!broad.includes(k))];
+      $('surface-face').replaceChildren(...faces.map(k=>new Option(Plybox.faceNames[k]+
+        (broad.includes(k)?' face':' edge'),k)),new Option('Both broad faces','both'));
+      $('surface-face').value=s.face;
+      const keys=faceKeys(part,s.face), finishesHere=keys.map(k=>Plybox.faceFinish(part,k));
+      current=finishesHere.every(v=>v===finishesHere[0])?finishesHere[0]:null;
+      label=current==='edge'?'Exposed plywood':current?finishes[current][0]:'Mixed finishes';
+      if(current==='edge')current='birch';
+      const birchLabel=broad.includes(s.face)||s.face==='both'?'Natural birch':'Exposed plywood';
+      $('finish-birch').title=birchLabel;$('finish-birch').setAttribute('aria-label',birchLabel);
+      $('restore-face').disabled=!keys.some(k=>Object.hasOwn(part.faces||{},k));
+      view.setSurface({...s,face:s.face==='both'?defaultFace(part):s.face});
+    }else{
+      $('finish-birch').title=finishes.birch[0];$('finish-birch').setAttribute('aria-label',finishes.birch[0]);
+      view.setSurface(null);
+    }
+    $('finish-label').textContent=label;
+    for(const k of Object.keys(finishes))$('finish-'+k).setAttribute('aria-pressed',String(k===current));
+  }
+  function startPicking(focus) {
+    pickSurface({id:selected?.id || model.modulesList[0].id,panel:'top',face:'yp'},focus);
+  }
+  $('finish-fronts').onclick=()=>pickSurface(null);
+  $('finish-surface').onclick=()=>{if(!surfaceSelection)startPicking(false);};
+  $('pick-surface').onclick=()=>surfaceSelection?pickSurface(null):startPicking(true);
+  $('surface-module').onchange=()=>pickSurface({...surfaceSelection,id:$('surface-module').value});
+  $('surface-panel').onchange=()=>{
+    const mod=model.modulesList.find(m=>m.id===surfaceSelection.id);
+    const p=mod.kit.pieces.find(p=>p.panel===$('surface-panel').value);
+    pickSurface({id:mod.id,panel:p.panel,face:defaultFace(p)});
+  };
+  $('surface-face').onchange=()=>pickSurface({...surfaceSelection,face:$('surface-face').value});
+  $('restore-face').onclick=()=>applySurface(null);
+
   function selectBay(s, focus = false) {
     selected = s;
     view.setSelection(s);
@@ -263,6 +353,7 @@
     if (!selected) return;
     const key = selectionKey(selected);
     update({
+      ...(field==='finish'?{surfaces:clearFrontFaces(selected.id+'.front'+selected.bay)}:{}),
       edits: {
         ...state.edits,
         [key]: {
@@ -280,9 +371,10 @@
   $('inherit-bay').onclick = () => {
     const edits = {...state.edits};
     delete edits[selectionKey(selected)];
-    update({edits});
+    update({edits,surfaces:clearFrontFaces(selected.id+'.front'+selected.bay)});
   };
   $('choose-bay').onchange = () => {
+    if(surfaceSelection)pickSurface(null);
     const key = $('choose-bay').value;
     if (!key) {
       selectBay(null);
@@ -319,8 +411,9 @@
     $('bay-title').textContent = (model.modules > 1 ? 'Module ' + (index + 1) + ' · ' : '') + 'Bay ' + (
       selected.bay + 1);
     $('bay-closed').checked = bay.closed;
-    $('inherit-bay').disabled = !Object.hasOwn(state.edits, selectionKey(selected));
-    $('bay-finish').value = bay.finish;
+    const frontFaces=state.surfaces[selected.id+'.front'+selected.bay] || {};
+    $('inherit-bay').disabled = !Object.hasOwn(state.edits, selectionKey(selected)) && !frontFaces.zp && !frontFaces.zn;
+    $('bay-finish').value = frontFaces.zp ?? bay.finish;
     $('bay-finish').disabled = !bay.closed;
     const shelves = $('bay-shelves');
     if (shelves.options.length !== model.maxShelves + 1) {
@@ -347,14 +440,12 @@
     for (const k of ['shelves', 'back']) $(k).checked = state[k];
     $('t').value = state.t;
     $('front').value = state.front;
-    $('finish-label').textContent = finishes[state.finish][0];
-    for (const k of Object.keys(finishes)) $('finish-' + k).setAttribute('aria-pressed', String(k === state
-      .finish));
     $('undo').disabled = !undo.length;
     $('redo').disabled = !redo.length;
     model = build(state);
     view.setModel(model);
     bayUI();
+    finishUI();
     if (sceneMode === 'assembly') $('part-info').textContent = 'Select a part to inspect';
     const bays = $('bays');
     bays.replaceChildren();
@@ -388,6 +479,7 @@
   $('undo').onclick = () => travel(undo, redo);
   $('redo').onclick = () => travel(redo, undo);
   $('reset').onclick = () => {
+    pickSurface(null);
     selectBay(null);
     update(presets.sideboard);
     camera('3d');
@@ -438,6 +530,7 @@
       cameraUI();
     }
     view.setScene(sceneMode, spread);
+    finishUI();
     draw();
   }
   $('scene-mode').onchange = () => {
@@ -486,18 +579,22 @@
     points.delete(e.pointerId);
     if (tap?.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 5) {
       const rect = area.getBoundingClientRect(),
-        hit = view.hit(e.clientX - rect.left, e.clientY - rect.top);
-      if (sceneMode === 'assembly') {
+        x=e.clientX-rect.left, y=e.clientY-rect.top, hit=view.hit(x,y,!!surfaceSelection);
+      if(surfaceSelection) {
+        if(hit?.part?.panel)pickSurface({id:hit.id,panel:hit.part.panel,face:hit.face},true);
+      } else if (sceneMode === 'assembly') {
         const p = hit?.part;
-        const quantity = p && model.schedule.find(row => row.label === p.label && row.material === p
-          .material && row.size.join() === Plybox.partSize(p).join())?.qty;
+        const row = p && model.schedule.find(row=>row.key===p.scheduleKey);
+        const quantity = row?.qty;
         $('part-info').textContent = p ? p.label + ' · ' + (p.round ? 'Ø' + p.sx + ' × ' + p.sy : Plybox
-            .partSize(p).join(' × ')) + ' mm · ' + (p.round ? 'Hardware' : finishes[p.material][0]) +
+            .partSize(p).join(' × ')) + ' mm · ' + row.spec.description +
           ' · ' + quantity + ' in design' : 'Select a part to inspect';
-      } else selectBay(hit?.id ? {
-        id: hit.id,
-        bay: hit.bay
-      } : null, true);
+      } else if(hit?.id) selectBay({id:hit.id,bay:hit.bay},true);
+      else {
+        const part=view.hit(x,y,true);
+        if(part?.part?.panel)pickSurface({id:part.id,panel:part.part.panel,face:part.face},true);
+        else selectBay(null);
+      }
     }
     tap = null;
   };
@@ -551,6 +648,7 @@
   });
 
   function loadDesign(p) {
+    pickSurface(null);
     selectBay(null);
     update(normalise(p));
     camera('3d');
@@ -566,7 +664,7 @@
       c.width = 320;
       c.height = 190;
       const m = build(p);
-      PlyView.painter(c.getContext('2d'), PlyView.mesh(m), PlyView.frame(m, c.width, c.height, {
+      PlyView.drawDiagram(c.getContext('2d'), PlyView.mesh(m), PlyView.frame(m, c.width, c.height, {
         yaw: .42,
         pitch: .25,
         zoom: .95
@@ -690,8 +788,8 @@
   $('schedule').onclick = () => {
     const body = dialog('Design specification'),
       intro = node('div', undefined, 'spec-intro');
-    const frontFinishes = model.schedule.filter(row => row.label === 'Front').map(row => finishes[row
-      .material][0]);
+    const frontFinishes = model.modulesList.flatMap(m=>m.kit.pieces.filter(p=>p.label==='Front')
+      .map(p=>finishes[Plybox.faceFinish(p,'zp')][0]));
     intro.append(node('strong', state.name), node('p', [model.width, model.height, model.depth].join(
         ' × ') + ' mm overall · ' + model.modules + ' module' + (model.modules === 1 ? '' : 's') +
       ' · ' + (frontFinishes.length ? [...new Set(frontFinishes)].join(' / ') + ' fronts' :
@@ -711,10 +809,11 @@
       ];
     for (const s of model.schedule) {
       const row = tbody.insertRow(),
-        material = s.round ? 'Hardware' : finishes[s.material][0];
+        material = s.spec.description;
       const size = s.round ? 'Ø' + s.size[0] + ' × ' + s.size[2] : s.size.join(' × ');
-      for (const v of [s.label, size, material, s.qty]) row.append(node('td', v));
-      csv.push([s.label, s.size[0], s.round ? '' : s.size[1], s.size[2], material, s.qty]);
+      const part=s.locations?.length ? s.label+' ('+s.locations.join(' / ')+')' : s.label;
+      for (const v of [part, size, material, s.qty]) row.append(node('td', v));
+      csv.push([part, s.size[0], s.round ? '' : s.size[1], s.size[2], material, s.qty]);
     }
     wrap.append(table);
     body.append(wrap, node('p',
@@ -746,7 +845,7 @@
       try {
         const f = file.files[0];
         if (!f) return;
-        if (f.size > 65536) throw Error();
+        if (f.size > 4*1024*1024) throw Error();
         const data = JSON.parse(await f.text());
         if (data.version !== 1 || !data.design || !['w', 'h', 'd'].every(k => Number.isFinite(data
             .design[k]))) throw Error();

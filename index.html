@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
   <title>PLYBOX — Furniture Studio</title>
-  <link rel="stylesheet" href="styles.css?v=3">
-  <script defer src="model.js?v=3"></script>
-  <script defer src="scene.js?v=3"></script>
+  <link rel="stylesheet" href="styles.css?v=5">
+  <script defer src="model.js?v=5"></script>
+  <script defer src="scene.js?v=5"></script>
   <link rel="preload" as="image" href="plywood-face-1k.webp">
-  <script defer src="renderer.js?v=4"></script>
-  <script defer src="drawing.js?v=3"></script>
-  <script defer src="kit.js?v=3"></script>
-  <script defer src="main.js?v=3"></script>
+  <script defer src="renderer.js?v=5"></script>
+  <script defer src="drawing.js?v=5"></script>
+  <script defer src="kit.js?v=5"></script>
+  <script defer src="main.js?v=5"></script>
 </head>
 <body>
   <header class="topbar">
@@ -57,7 +57,7 @@
             aria-label="Zoom in">+</button><span></span><button id="dimensions" title="Show dimensions"
             aria-label="Show dimensions" aria-pressed="false"><i data-icon="ruler"></i></button></div>
       </div>
-      <div class="stage-foot"><span id="view-name">Perspective</span><span><i data-icon="orbit"></i> <span
+      <div class="stage-foot"><span id="view-name">Perspective</span><button id="pick-surface" aria-pressed="false">Pick a surface</button><span><i data-icon="orbit"></i> <span
             id="interaction-hint">Click a bay · Drag to orbit</span></span></div>
     </section>
     <aside class="inspector" aria-label="Design settings">
@@ -80,17 +80,25 @@
           <label class="row">Shelves<select id="bay-shelves"></select></label>
           <button id="inherit-bay" class="quiet">Use design defaults</button>
         </section>
+        <section id="finish-panel">
+          <div class="section-title"><h3>Finishes</h3><span id="finish-label"></span></div>
+          <div class="finish-scope" role="group" aria-label="Apply finish to">
+            <button id="finish-fronts" aria-pressed="true">All fronts</button>
+            <button id="finish-surface" aria-pressed="false">Individual surface</button>
+          </div>
+          <div id="surface-controls" hidden>
+            <label id="module-row" class="row">Module<select id="surface-module"></select></label>
+            <label class="row">Panel<select id="surface-panel"></select></label>
+            <label class="row">Surface<select id="surface-face"></select></label>
+          </div>
+          <div id="swatches" role="group" aria-label="Finishes"></div>
+          <button class="quiet" id="restore-face" hidden>Restore default finish</button>
+        </section>
         <section>
           <div class="section-title">
             <h3>Module dimensions</h3><span class="unit">mm</span>
           </div>
           <div id="size-fields"></div>
-        </section>
-        <section>
-          <div class="section-title">
-            <h3>Front finish</h3><span id="finish-label"></span>
-          </div>
-          <div id="swatches" aria-label="Front finish"></div>
         </section>
         <section>
           <div class="section-title">
@@ -136,7 +144,7 @@
   </main>
   <dialog id="modal">
     <div class="dialog-head">
-      <h2 id="modal-title"></h2><button id="close" aria-label="Close">×</button>
+      <h2 id="modal-title"></h2><button id="close" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div id="modal-body"></div>
   </dialog>

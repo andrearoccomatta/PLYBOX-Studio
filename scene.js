@@ -43,7 +43,7 @@ globalThis.StudioScene = (() => {
           const m = slab(origin, dir, [X + p.x, Y + p.y, Z + p.z], [p.sx, p.sy, p.sz]);
           if (m && (!hit || m.front < hit.dist)) hit = {
             dist: m.front,
-            part: p
+            part: p, id:mod.id, face:'xyz'[m.axis]+(dir[m.axis]<0?'p':'n')
           };
         }
         continue;
@@ -158,6 +158,21 @@ globalThis.StudioScene = (() => {
     ctx.stroke();
   }
 
+  function surfaceMarker(ctx,model,f,selection) {
+    const mod=model.modulesList.find(m=>m.id===selection.id);
+    const p=mod?.kit.pieces.find(part=>part.panel===selection.panel);
+    if (!p) return;
+    const axis='xyz'.indexOf(selection.face[0]), sign=selection.face[1]==='p'?1:-1;
+    if (f.eye[axis]*sign<=.001) return;
+    const centre=[p.x,p.y,p.z].map((v,i)=>v+mod.offset[i]);
+    centre[axis]+=[p.sx,p.sy,p.sz][axis]*sign/2;
+    const [x,y]=f.project(centre), box=ctx.canvas.getBoundingClientRect();
+    const hit=pick(model,f,box.width,box.height,x,y,true);
+    if(hit?.id!==mod.id || hit.part!==p || hit.face!==selection.face)return;
+    ctx.beginPath();ctx.arc(x,y,5,0,2*Math.PI);
+    ctx.fillStyle='#fffefa';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#373930';ctx.stroke();
+  }
+
   function ground(ctx, m, f, room) {
     const {
       width: w,
@@ -258,6 +273,7 @@ globalThis.StudioScene = (() => {
     pick,
     exploded,
     outline,
+    surfaceMarker,
     ground
   };
 })();
