@@ -13,11 +13,7 @@ globalThis.StudioScene = (() => {
       const fronts=mod.kit.pieces.filter(p=>p.label==='Front'&&released.has(mod.id+'.'+p.panel));
       const key=mod.kit.index+':'+fronts.map(p=>p.panel).join(',');
       if(!groups.has(key)){
-        const pieces=mod.kit.pieces.map(p=>{
-          if(!fronts.includes(p))return p;
-          const arm=p.sx-Math.min(42,p.sx/2);
-          return {...p,swing:Math.asin(Math.min(.48,38/arm))};
-        });
+        const pieces=mod.kit.pieces.map(p=>fronts.includes(p)?{...p,swing:Math.PI/4}:p);
         groups.set(key,{...mod.kit,sourceKit:mod.kit,pieces,instances:[]});
       }
       const kit=groups.get(key);kit.instances.push(mod.offset);
@@ -199,16 +195,26 @@ globalThis.StudioScene = (() => {
       z = mod.offset[2] + D / 2;
     const width = pitch - T,
       height = H - 2 * T;
-    const pts = [
+    let corners = [
       [x, y, z],
       [x + width, y, z],
       [x + width, y + height, z],
       [x, y + height, z]
-    ].map(f.project);
-    const center = f.project([x + width / 2, y + height / 2, z]);
+    ];
+    const door=mod.kit.pieces.find(p=>p.panel==='front'+selection.bay);
+    if(door?.swing){
+      const facing=swing(f.eye,-door.swing)[2];
+      const faceZ=door.z+Math.sign(facing)*door.sz/2;
+      corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sy])=>{
+        const pt=swing([door.x+sx*door.sx/2,door.y+sy*door.sy/2,faceZ],door.swing,hingeLine(door));
+        return pt.map((v,i)=>v+mod.offset[i]);
+      });
+    }
+    const pts=corners.map(f.project);
+    const center=pts[0].map((v,i)=>(v+pts[2][i])/2);
     const box = ctx.canvas.getBoundingClientRect();
-    const hit = pick(m, f, box.width, box.height, ...center);
-    if (hit?.id !== selection.id || hit.bay !== selection.bay) return;
+    const hit = pick(m, f, box.width, box.height, ...center,Boolean(door?.swing));
+    if (hit?.id !== selection.id || (door?.swing?hit.part!==door:hit.bay!==selection.bay)) return;
     ctx.beginPath();
     pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
     ctx.closePath();

@@ -88,7 +88,9 @@ test('pressing one door releases just its instance, and picking follows the movi
   const m=Plybox.build({nx:2,front:'closed'}),id=m.modulesList[1].id;
   const preview=StudioScene.releasedModel(m,new Set([id+'.front0']));
   const module=preview.modulesList[1],door=module.kit.pieces.find(p=>p.panel==='front0');
-  assert.ok(door.swing>0);
+  assert.equal(door.swing,Math.PI/4);
+  const hinge=StudioScene.hingeLine(door);
+  assert.deepEqual(StudioScene.swing(hinge,door.swing,hinge),hinge);
   assert.equal(preview.modulesList[0].kit.pieces.find(p=>p.panel==='front0').swing,undefined);
   assert.equal(module.kit.pieces.find(p=>p.panel==='front1').swing,undefined);
   assert.equal(m.modulesList[1].kit.pieces.find(p=>p.panel==='front0').swing,undefined);

@@ -56,8 +56,9 @@
     b.onclick = onClick;
     return b;
   }
-  const query=new URLSearchParams(location.search),openBackExample=query.get('example')==='open-back';
-  const draftKey=openBackExample?'draft.open-back':'draft';
+  const query=new URLSearchParams(location.search),example=query.get('example');
+  const openBackExample=example==='open-back',doorExample=example==='door';
+  const draftKey=openBackExample||doorExample?'draft.'+example:'draft';
   const startDesign=openBackExample?{...presets.sideboard,name:'Open-back sideboard',front:'open',back:false}:presets.sideboard;
   let state = decode(location.hash) || normalise(get(draftKey,startDesign)),
     model, tick = 0,
@@ -471,8 +472,8 @@
     $('bay-closed').checked = bay.closed;
     $('latch-row').hidden=!bay.closed||sceneMode==='assembly';
     const released=view.isReleased(selected.id,selected.bay);
-    $('latch-state').textContent=released?'Door released':'Door latched';
-    $('press-door').textContent=released?'Press to latch':'Press to release';
+    $('latch-state').textContent=released?'Open · 45°':'Door latched';
+    $('press-door').textContent=released?'Close and latch':'Press to open';
     const frontFaces=state.surfaces[selected.id+'.front'+selected.bay] || {};
     $('inherit-bay').disabled = !Object.hasOwn(state.edits, selectionKey(selected)) && !frontFaces.zp && !frontFaces.zn;
     $('bay-finish').value = frontFaces.zp ?? state.frontFacing ?? bay.finish;
@@ -681,7 +682,7 @@
           ' · ' + quantity + ' in design' : 'Select a part to inspect';
       } else {
         const part=view.hit(x,y,true);
-        if(part?.part?.label==='Front'&&part.face==='zp'){
+        if(part?.part?.label==='Front'&&(part.face==='zp'||(part.face==='zn'&&part.part.swing))){
           selectBay({id:part.id,bay:Number(part.part.panel.slice(5))},true);
           pressSelectedDoor();
         }else if(hit?.id)selectBay({id:hit.id,bay:hit.bay},true);
@@ -957,6 +958,10 @@
   sync();
   cameraUI();
   if(openBackExample){Object.assign(pose,{yaw:Math.PI-.36,pitch:.25});draw();}
+  if(doorExample){
+    const mod=model.modulesList.find(m=>m.bays.some(b=>b.closed));
+    if(mod){selectBay({id:mod.id,bay:mod.bays.findIndex(b=>b.closed)});pressSelectedDoor();}
+  }
   const inspect=query.get('inspect');
   if(inspect==='hardware')openKit('hardware');
   if(inspect==='frame'||inspect==='hinge'){

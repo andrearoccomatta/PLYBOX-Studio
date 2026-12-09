@@ -184,7 +184,8 @@ globalThis.PlyView = (() => {
         if(fit.style==='latch'){
           const [x,y,z]=pos,pack=Math.min(90,fit.space),body=Math.min(79,pack);
           const door=owners.get(fit.door);
-          const travel=door?.swing?Math.sin(door.swing)*(door.sx-Math.min(42,door.sx/2)):0;
+          // The plunger only releases the catch. The hinge carries the rest of the swing.
+          const travel=door?.swing?Math.min(38,Math.sin(door.swing)*(door.sx-Math.min(42,door.sx/2))):0;
           metalBlock([x,y+16,z-pack/2],[32,18,pack],[.69,.55,.38]);
           metalBlock([x,y+4.5,z-body/2],[14,5,body],palette.hardware);
           stud([x,y,z-body],2,1,6.8,body,palette.hardware);
