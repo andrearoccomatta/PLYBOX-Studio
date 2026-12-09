@@ -1,7 +1,9 @@
 // Drilling positions use the assembled module coordinate system in millimetres.
 globalThis.PlyJoinery = (() => {
   const supplies = {
-    dowel: ['8 × 30 mm fluted beech locating dowel', .05, 'https://files.hafele.co.uk/CatalogFiles/www/18T7-82.PDF'],
+    brace:['Rear diagonal · 15 × 2 mm steel strip, cut and drilled',3.50],
+    braceScrew:['4 × 25 mm pan-head wood screw for brace end',.10,'https://www.tcfixings.co.uk/product/timco-classic-pan-head-screws-zyp-40-x-25mm-200/11265'],
+    spacer:['2.5 mm steel spacer for the outer diagonal',.15],
     connector: ['7 × 50 mm Confirmat connector', .12, 'https://www.tcfixings.co.uk/product/confirmat-countersunk-connector-screw-black-70x50mm/17872'],
     pin: ['Round shelf pin · JET PRESS SUP028A', .12, 'https://www.jetpress.com/component-and-fastener-products/metal-shelf-supports-round-pin/SUP028A'],
     foot: ['38 × 20 mm foot · Adam Hall 4909', 1.25, 'https://www.adamhall.com/shop/en/4909-4909'],
@@ -17,8 +19,7 @@ globalThis.PlyJoinery = (() => {
     restraint: ['Furniture restraint kit · match fixings to wall', 3.50, 'https://www.ikea.com/gb/en/rooms/bedroom/how-to/make-sure-your-furniture-doesnt-tip-over-pubb52df5c0/']
   };
   const notes = {
-    dowelTop:'Ø8 × 11 mm blind from the underside of the top. Use a depth stop to preserve the finished upper face.',
-    dowelPost:'Ø8 × 20 mm blind down the centre of the upright edge. Seat a 30 mm dowel to leave 10 mm projecting. Dry-fit the top over the pair before tightening the top screws.',
+    bracePilot:'Rear edge of outer side. Square and clamp the cabinet first. Transfer the Ø4.5 mm strap holes to the marked centres. Trial a Ø2.5 mm stopped pilot, up to 23 mm deep, in the actual plywood with the chosen 4 × 25 mm screw. Fit the two spacers behind the outer diagonal.',
     connector:'Ø7 through and countersink to the head. Clamp the mating panels square and use the matched 5/7 mm Confirmat step drill.',
     pilot:'Ø5 centred in the mating edge. Allow 32 mm screw penetration beyond the 18 mm outer panel. Set the depth stop on an offcut for your connector.',
     pin:'Ø5 × 8 mm blind. Fit the stopped round pin from the bay side. Its 4.8 mm bearing sits just below the shelf.',
@@ -29,7 +30,7 @@ globalThis.PlyJoinery = (() => {
     strike:'Magnet contact reference on the rear of the door. Transfer the screw-on catch position from the fitted plunger using the Blum template and its 3 mm offset. Use the supplied catch screw and check the depth on an offcut.'
   };
   const processes = {
-    dowelTop:'Blind dowel socket', dowelPost:'Dowel seat',
+    bracePilot:'Rear brace pilot',
     connector:'Connector head', pilot:'Mating pilot', pin:'Shelf pin', insert:'Foot insert',
     cup:'Hinge cup', plate:'Plate reference', adapter:'Adapter reference', strike:'Magnet contact reference'
   };
@@ -46,7 +47,6 @@ globalThis.PlyJoinery = (() => {
     const holes=[], fittings=[], counts={}, issues=[];
     const base=boards.get('base'), top=boards.get('top'), back=boards.get('back');
     if(t!==18)issues.push('The hardware and blind-hole depths are detailed for 18 mm plywood.');
-    if(!back)issues.push('This joint pattern uses a full plywood back to brace the frame. An open back needs separate bracing.');
     if(w<300||w>1800||h<300||h>750||d<250||d>600)
       issues.push('This low-cabinet detail covers modules 300–1800 mm wide, 300–750 mm high and 250–600 mm deep.');
     const count=(id,n=1)=>counts[id]=(counts[id]||0)+n;
@@ -74,21 +74,27 @@ globalThis.PlyJoinery = (() => {
       return Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
     }
     const uprights=pieces.filter(p=>p.label==='Side'||p.label==='Divider').sort((a,b)=>a.x-b.x);
+    if(!back){
+      const left=uprights[0],right=uprights.at(-1),rear=left.z-left.sz/2;
+      const inset=Math.min(48,left.sy/4),low=left.y-left.sy/2+inset,high=left.y+left.sy/2-inset;
+      const edgeInset=Math.max(t/2,7.5),lx=-w/2+edgeInset,rx=w/2-edgeInset;
+      for(const outer of [false,true]){
+        const a=[lx,outer?high:low,rear],b=[rx,outer?low:high,rear];
+        mark(left,'zn',a,'bracePilot','Rear diagonal');
+        mark(right,'zn',b,'bracePilot','Rear diagonal');
+        const strap=fitting(base,a,2,-1,'brace');
+        strap.dx=b[0]-a[0];strap.dy=b[1]-a[1];strap.outer=outer;
+        strap.holeSpacing=Math.hypot(strap.dx,strap.dy);strap.cutLength=strap.holeSpacing+15;
+        count('brace');count('braceScrew',2);
+        if(outer)count('spacer',2);
+      }
+    }
     for(const post of uprights){
       const rear=post.z-post.sz/2, front=post.z+post.sz/2;
       const screwDepths=stations(rear,front,64,320);
       for(const z of screwDepths){
         connect(top,post,'yp',[post.x,top.y+t/2,z]);
         connect(base,post,'yn',[post.x,base.y-t/2,z]);
-      }
-      // Preserve the 48 mm dowel inset on standard parts and separate the bores on shallow previews.
-      const endMargin=screwDepths[0]-rear;
-      const inset=Math.min(48,Math.max(endMargin/2,endMargin-16));
-      for(const z of [rear+inset,front-inset]){
-        const at=[post.x,top.y-t/2,z];
-        mark(top,'yn',at,'dowelTop',post.panel);
-        mark(post,'yp',at,'dowelPost',top.panel);
-        fitting(post,at,1,1,'dowel');count('dowel');
       }
       if(back)for(const y of stations(post.y-post.sy/2,post.y+post.sy/2,64,320))
         connect(back,post,'zn',[post.x,y,back.z-t/2]);

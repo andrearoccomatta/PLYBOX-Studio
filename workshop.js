@@ -30,40 +30,17 @@ globalThis.PlyWorkshop = (() => {
     download(csv,'text/csv;charset=utf-8',name+'.csv');
   }
   const details={
-    connector:['Frame and back','The top and base use the same screw positions along every side and divider. Each upright has a fixing near each end, with intermediate screws when the distance between them would exceed 320 mm. The full-width back fits between the top and base and screws directly into every upright from behind. Compare the front diagonals before tightening the rear fixings.'],
-    dowel:['Concealed top dowels','Two beech dowels locate the top on each upright, one near the front and one near the rear. Seat them in the upright first. The screws between the dowels clamp the top in place. Both dowel holes in the top are blind.'],
+    connector:['Frame screws','The top and base use the same screw positions along every side and divider. Fit one near each end, with intermediate screws when the spacing would exceed 320 mm. On a backed cabinet, the rear screws pass through the back into the uprights.'],
+    brace:['Open-back cross-brace','Use two flat steel strips across the rear. Round each end to R7.5, deburr and drill Ø4.5 mm on the strip centreline, 7.5 mm from each end. Clamp the frame square and compare its diagonals. Fit the inner strip against the rear edges of the outer sides, then fit the crossing strip over a 2.5 mm spacer at each end. Keep the strips straight and snug. The crossing stays free.'],
     pin:['Shelf supports','Four stopped steel pins carry each shelf. The shelf is cut 3 mm narrower than the bay, leaving 1.5 mm per side. Neighbouring bays use staggered bores so the blind holes in a shared divider stay apart. Fit the pins before sliding in the shelf.'],
     insert:['Screw-on feet','Install one M6 × 13 mm insert in the underside of the base at each marked centre. Pass an M6 button-head screw up through the steel seat of the foot. Select its length on the actual foot: target 8–10 mm of thread past the seat into the insert, with clearance at the end. The head must sit inside the recess.'],
     cup:['Inset doors','Hang each door on the left using two unsprung Blum 70T3750.TL inset hinges and matching 0 mm plates. Use the rear cup centres and the hinge jig. Set the closed front 5 mm behind the cabinet front with a 3 mm perimeter reveal. Check door weight against the hinge chart and test the swing with the shelves installed.'],
     latch:['Magnetic push latch','Under the top at the free edge of each door, fit a 90 × 32 × 18 mm plywood packer and long inline adapter. Centre their width on the adapter reference. Align their front ends and transfer the two fixing holes from the actual adapter. Insert the magnetic TIP-ON. Transfer the supplied screw-on catch to the inside face of the door using the Blum template. Allow at least 3.1 mm at the plunger for activation. Press the door until it catches, then press again to release it. Check that the shelf clears the door throughout the stroke.']
   };
   const applicableJoints=counts=>Object.keys(details).filter(k=>counts[k==='cup'?'hinge':k]);
-  function jointDrawing(key) {
-    const labels={
-      connector:['Connector head','18 mm face panel','Ø5 edge pilot'],
-      dowel:['Finished top face','Blind socket','Beech dowel'],
-      pin:['Upright','Shelf','Round support pin'],
-      insert:['18 mm base','M6 insert','Recessed foot screw'],
-      cup:['Cabinet side','Inset door','35 mm hinge cup'],
-      latch:['Plywood packer','Magnetic plunger','Rear catch plate']
-    }[key];
-    const shapes={
-      connector:'<path class="sheet" d="M65 45h205v26H65zM170 71h26v80h-26z"/><path class="steel" d="M175 45h16l-5 6v68l-3 7-3-7V51z"/><path d="M183 45V33h100M100 60H82v38H49M184 112h99"/>',
-      dowel:'<path class="sheet" d="M65 43h205v36H65zM161 79h36v66h-36z"/><path fill="#b38959" d="M171 59h16v60h-16z"/><path d="M114 43V29H65M188 58h98M185 100h101"/>',
-      pin:'<path class="sheet" d="M102 29h34v123h-34zM139 70h139v28H139z"/><path class="steel" d="M120 98h32v8h-32z"/><path d="M119 45H55M205 77V46h77M150 103l28 24h105"/>',
-      insert:'<path class="sheet" d="M82 42h192v35H82z"/><path class="steel" d="M168 51h18v26h-18z"/><path fill="#4a4943" d="M138 78h80l-5 37h-22v-13h-29v13h-20z"/><path class="steel" d="M173 59h8v41h6v5h-20v-5h6z"/><path d="M111 46V32H55M184 62h100M184 104l20 22h80"/>',
-      cup:'<path class="sheet" d="M79 42h33v106H79zM118 108h155v33H118z"/><path class="steel" d="M111 75h9v15h28l16 17h20v20h-30v-13l-16-15h-27z"/><path d="M94 54H55M221 121h63M172 112l32-48h80"/>',
-      latch:'<path class="sheet" d="M72 32h178v17H72zM241 53h16v87h-16zM107 49h117v19H107z"/><path fill="#565b52" d="M117 68h107v15H117z"/><path class="steel" d="M224 72h13v7h-13zM238 67h3v17h-3z"/><path d="M126 56l-16 43H63M229 74l35-17h17M239 84l24 26h19"/>'
-    }[key];
-    const positions={connector:[[287,36],[6,111],[287,116]],dowel:[[4,24],[289,62],[289,104]],pin:[[8,49],[287,49],[286,131]],
-      insert:[[5,35],[287,66],[287,130]],cup:[[5,56],[287,125],[287,68]],latch:[[5,115],[285,60],[285,114]]}[key];
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('viewBox','0 0 420 168');svg.setAttribute('class','joint-drawing');
-    svg.setAttribute('role','img');svg.setAttribute('aria-label',details[key][0]+' section. '+labels.join(', '));
-    svg.innerHTML='<g fill="none" stroke="#625b4e" stroke-width="1.3">'+shapes+'</g>'+
-      labels.map((label,i)=>'<text x="'+positions[i][0]+'" y="'+positions[i][1]+'">'+label+'</text>').join('');
-    return svg;
-  }
+  const bracing=design=>design.plans.values().next().value.fittings.find(f=>f.style==='brace');
+  const stripSize=b=>'15 × 2 × '+fmt(b.cutLength)+' mm · hole centres '+fmt(b.holeSpacing)+' mm apart';
+  const itemName=(id,brace)=>id==='brace'&&brace?supplies[id][0]+' · '+stripSize(brace):supplies[id][0];
   function topFixingPlan(design){
     const [kit,plan]=design.plans.entries().next().value;
     const top=kit.pieces.find(p=>p.panel==='top');
@@ -94,12 +71,19 @@ globalThis.PlyWorkshop = (() => {
   function hardware(root,design,prices,sheetTotal,download,print){
     const custom=blocked(root,design.issues);
     const {counts}=design;
-    const detail=el('div'), choices=custom?Object.keys(details):applicableJoints(counts);
+    const brace=bracing(design);
+    const detail=el('div'), choices=custom?Object.keys(details).filter(k=>k!=='brace'||brace):applicableJoints(counts);
     function show(key) {
-      detail.replaceChildren(key==='connector'&&!custom?topFixingPlan(design):jointDrawing(key),el('p',details[key][1],'kit-caption'));
+      detail.replaceChildren(PlyJointDetails.create(key,{brace}));
+      if(key==='brace'&&brace)detail.append(el('p','Two strips per module · '+stripSize(brace),'kit-instruction'));
+      detail.append(el('p',details[key][1],'kit-caption'));
+      if(key==='connector'){
+        const plan=el('details',undefined,'jd-plan');plan.append(el('summary','Top and base screw layout'),topFixingPlan(design));detail.append(plan);
+      }
     }
-    root.append(selector(custom?'Reference joint for the 18 mm low cabinet':'Joint detail',choices.map(k=>[k,details[k][0]]),'connector',show),detail);
-    show('connector');
+    const initial=brace?'brace':'connector';
+    root.append(selector(custom?'Reference joint for the 18 mm low cabinet':'Joint detail',choices.map(k=>[k,details[k][0]]),initial,show),detail);
+    show(initial);
     if(custom)return;
     root.append(el('h3','Hardware for this design'),el('p','Quantities cover all modules. Unit prices are editable GBP budget allowances. Use supplier pack prices and round up when ordering.','kit-caption'));
     const t=table(['Hardware','Qty','£ each']),tot=el('strong',undefined,'kit-total');
@@ -111,7 +95,7 @@ globalThis.PlyWorkshop = (() => {
     for(const [id,[name,,url]] of Object.entries(supplies)){
       if(!counts[id])continue;
       const row=t.tBodies[0].insertRow(),cell=row.insertCell();
-      if(url){const a=el('a',name);a.href=url;a.target='_blank';a.rel='noopener';cell.append(a);}else cell.textContent=name;
+      if(url){const a=el('a',name);a.href=url;a.target='_blank';a.rel='noopener';cell.append(a);}else cell.textContent=itemName(id,brace);
       row.insertCell().textContent=counts[id];const price=el('input');
       Object.assign(price,{type:'number',min:0,step:'.01',value:prices[id]??''});
       price.setAttribute('aria-label',name+' unit price in pounds');
@@ -121,7 +105,7 @@ globalThis.PlyWorkshop = (() => {
     root.append(t,tot,el('p','Add your sheet prices under Sheet layout for a combined allowance. Cutting, drilling, delivery and site-specific wall fixings are extra.','kit-caption'));
     refresh();
     root.append(button('Print workshop pack',print),button('Download hardware CSV',()=>exportRows([['Fitting','Quantity','Budget GBP each','Reference'],
-      ...Object.entries(counts).map(([id,q])=>[supplies[id][0],q,prices[id]??'',supplies[id][2]||''])],'hardware',download)));
+      ...Object.entries(counts).map(([id,q])=>[itemName(id,brace),q,prices[id]??'',supplies[id][2]||''])],'hardware',download)));
     root.append(el('p','Workshop prototype. Trial the joints in the actual plywood, test the assembled cabinet and fit a restraint suited to the wall before use. No load rating has been established.','kit-caption'));
   }
   function markingMap(p,face,holes){
@@ -148,8 +132,11 @@ globalThis.PlyWorkshop = (() => {
     return canvas;
   }
   function drilling(root,model,design,selectedId,download) {
-    if(blocked(root,design.issues))return;
-    let mod=model.modulesList.find(m=>m.id===selectedId)||model.modulesList[0],panelId='base',face='yn';
+    const custom=blocked(root,design.issues),brace=bracing(design);
+    if(custom&&!brace)return;
+    if(custom)root.append(el('h3','Rear brace layout for this design'),el('p','Provisional anchor centres for the open-back frame · '+stripSize(brace)+'. The full workshop pack requires the low-cabinet dimensions.','kit-caption'));
+    if(brace&&!custom)root.append(el('p','Each outer side has two brace pilots on its rear edge. Select the left or right side to see the fixing centres.','kit-caption'));
+    let mod=model.modulesList.find(m=>m.id===selectedId)||model.modulesList[0],panelId=brace?'left':'base',face=brace?'zn':'yn';
     const controls=el('div'),detail=el('div');
     root.append(el('p','Mark each part in its assembled orientation. U and V are millimetres from the named edges of that panel. The diagram is a locator, not a full-size template.','kit-caption'),controls,detail);
     function refresh(){
@@ -157,7 +144,7 @@ globalThis.PlyWorkshop = (() => {
       if(model.modules>1)controls.append(selector('Module',model.modulesList.map((m,i)=>[m.id,'Module '+(i+1)]),mod.id,id=>{
         mod=model.modulesList.find(m=>m.id===id);refresh();
       }));
-      const holes=design.plans.get(mod.kit).holes,boards=mod.kit.pieces.filter(p=>holes.some(h=>h.panel===p.panel));
+      const holes=design.plans.get(mod.kit).holes.filter(h=>!custom||h.type==='bracePilot'),boards=mod.kit.pieces.filter(p=>holes.some(h=>h.panel===p.panel));
       const part=boards.find(p=>p.panel===panelId)||boards[0];panelId=part.panel;
       controls.append(selector('Drilled panel',boards.map(p=>[p.panel,Plybox.panelName(p)]),panelId,id=>{panelId=id;refresh();}));
       const sides=[...new Set(holes.filter(h=>h.panel===panelId).map(h=>h.face))];
@@ -174,6 +161,7 @@ globalThis.PlyWorkshop = (() => {
       for(const k of new Set(selected.map(h=>h.type)))detail.append(el('p',notes[k],'kit-caption'));
     }
     refresh();
+    if(custom)return;
     root.append(button('Download drilling CSV',()=>{
       const rows=[['Module','Panel','Entry face','Operation','U datum','U (mm)','V datum','V (mm)','Mating part','Method']];
       for(const [i,m] of model.modulesList.entries()){
@@ -191,23 +179,24 @@ globalThis.PlyWorkshop = (() => {
     const pack=el('section',undefined,'shop-print');
     root.querySelector('.shop-print')?.remove();
     pack.append(el('h1',name),el('p','Workshop prototype · Cabinet '+[model.width,model.height,model.depth].join(' × ')+
-      ' mm (W × H × D, including feet) · '+model.modules+' module(s) · Matching top and base fixings, revision 3'));
+      ' mm (W × H × D, including feet) · '+model.modules+' module(s) · Screw-fixed frame, revision 4'));
     pack.append(PlyDrawing(model,name));
     pack.append(el('h2','Hardware for the whole design'));
     const bill=table(['Item','Qty','Budget each']);
     for(const [id,qty] of Object.entries(design.counts)){
       const row=bill.tBodies[0].insertRow();
-      for(const v of [supplies[id][0],qty,Number.isFinite(prices[id])?money(prices[id]):'—'])row.insertCell().textContent=v;
+      for(const v of [itemName(id,bracing(design)),qty,Number.isFinite(prices[id])?money(prices[id]):'-'])row.insertCell().textContent=v;
     }
     pack.append(bill);
     if(Object.keys(design.counts).every(id=>Number.isFinite(prices[id])))
       pack.append(el('p','Hardware allowance '+money(Object.entries(design.counts).reduce((total,[id,n])=>total+n*prices[id],0))+'. Plywood and machining are additional.'));
     pack.append(el('h2','Assembly'));
-    pack.append(el('p','Mark the assembled front, bottom and left edges before drilling. Trial the blind holes in offcuts. Fit the feet, then fasten the base to the uprights from below. Position the back against their rear edges. Fit the top over its locating dowels and start the screws at the marked positions along every upright. Compare the front diagonals, then fasten the back from behind and tighten the frame by hand. Fit the shelves, doors and wall restraint.'));
+    pack.append(el('p','Mark the front, bottom and left edges before drilling. Trial blind holes in offcuts. Fit the feet, then fasten the base to the uprights from below. Clamp the top flush and start its screws. Compare both frame diagonals. '+(bracing(design)?'Fit the two rear cross-braces and their spacers.':'Seat the back between the caps and fix it from behind.')+' Tighten the frame by hand, then fit the shelves, doors and wall restraint.'));
     pack.append(el('p','For predrilled parts, use a 4 mm hex key for the frame, the matching insert and foot drivers, a screwdriver, a square and a tape measure. For workshop preparation, use a matched Confirmat step bit, stopped blind-hole drills and the hinge jig.'));
     for(const key of applicableJoints(design.counts)){
       const section=el('section',undefined,'print-joint');
-      section.append(el('h3',details[key][0]),key==='connector'?topFixingPlan(design):jointDrawing(key),el('p',details[key][1]));pack.append(section);
+      section.append(el('h3',details[key][0]),PlyJointDetails.create(key,{print:true,brace:bracing(design)}),el('p',details[key][1]));pack.append(section);
+      if(key==='connector')pack.append(el('h3','Top and base screw layout'),topFixingPlan(design));
     }
     pack.append(el('p','Check the physical sample, tool access, hardware fit, stability and intended loads before manufacture. The hardware allowances exclude cutting, drilling, delivery and wall-specific fixings.'));
     pack.append(el('h2','Drilling methods'));

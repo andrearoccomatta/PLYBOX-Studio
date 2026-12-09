@@ -63,6 +63,13 @@ globalThis.PlyDrawing = function drawing(model, name) {
       const group = svg('g', {
         id: 'ply-drawing-' + index + '-' + kit.index
       });
+      if(C===2&&!kit.pieces.some(p=>p.panel==='back')){
+        const base=kit.pieces.find(p=>p.panel==='base');
+        for(const brace of PlyJoinery.modulePlan(kit,model.unit).fittings.filter(f=>f.style==='brace')){
+          const x=base.x+brace.offset[0],y=base.y+brace.offset[1];
+          group.append(svg('line',{x1:x,y1:-y,x2:x+brace.dx,y2:-y-brace.dy,stroke:'#78817e','stroke-width':15,'stroke-linecap':'round'}));
+        }
+      }
       const parts = kit.pieces.map(s => ({
         s,
         xyz: [s.x, s.y, s.z],

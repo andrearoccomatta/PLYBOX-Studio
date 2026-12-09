@@ -1,6 +1,6 @@
 // Machined panel faces and cabinet hardware, all dimensions in millimetres.
 globalThis.PlyFabrication=(()=>{
-  const bores={pilot:[2.5,32],dowelTop:[4,11],dowelPost:[4,20],pin:[2.5,8],insert:[4.5,14],cup:[17.5,13]};
+  const bores={pilot:[2.5,32],bracePilot:[1.25,23],pin:[2.5,8],insert:[4.5,14],cup:[17.5,13]};
   function openings(holes){
     const byFace=new Map();
     function add(h,side,shape){
@@ -180,7 +180,23 @@ globalThis.PlyFabrication=(()=>{
       }
       shell(profile(47.5,2.4),profile(50,.35),axis,steel);
     }
-    return {hinge,plate,connector,screwHead};
+    function brace(pos,fit,spread,depth){
+      const [x,y,rear]=pos,z=rear-(fit.outer?2.5:0)-spread*(depth*.5+(fit.outer?18:0));
+      const nx=-fit.dy/fit.holeSpacing,ny=fit.dx/fit.holeSpacing;
+      const corners=[[0,-1],[1,-1],[1,1],[0,1]].map(([end,side])=>
+        [x+end*fit.dx+side*7.5*nx,y+end*fit.dy+side*7.5*ny,z]);
+      const front=corners,back=corners.map(([a,b,c])=>[a,b,c-2]);
+      face(front,[0,0,1],steel);face(back,[0,0,-1],steel);
+      for(const [a,b,s] of [[0,1,-1],[2,3,1]])face([front[a],front[b],back[b],back[a]],[s*nx,s*ny,0],iron);
+      for(const end of [0,1]){
+        const xx=x+end*fit.dx,yy=y+end*fit.dy;
+        if(fit.outer)stud([xx,yy,z+2.5],2,-1,5,2.5,iron);
+        stud([xx,yy,z],2,-1,7.5,2,steel);
+        stud([xx,yy,z-2],2,-1,3.7,1.9,lip);
+        screwHead([xx,yy,z-3.9],2,-1,3.5);
+      }
+    }
+    return {hinge,plate,connector,screwHead,brace};
   }
   return {openings,machineFace,hardware};
 })();

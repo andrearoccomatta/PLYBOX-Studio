@@ -56,7 +56,10 @@
     b.onclick = onClick;
     return b;
   }
-  let state = decode(location.hash) || normalise(get('draft', presets.sideboard)),
+  const query=new URLSearchParams(location.search),openBackExample=query.get('example')==='open-back';
+  const draftKey=openBackExample?'draft.open-back':'draft';
+  const startDesign=openBackExample?{...presets.sideboard,name:'Open-back sideboard',front:'open',back:false}:presets.sideboard;
+  let state = decode(location.hash) || normalise(get(draftKey,startDesign)),
     model, tick = 0,
     showDims = false;
   let selected = null,
@@ -483,6 +486,7 @@
   }
 
   function sync() {
+    $('brace-note').hidden=state.back;
     $('design-title').textContent = state.name;
     for (const k of ['w', 'h', 'd']) {
       const s = $('range-' + k);
@@ -528,7 +532,7 @@
       target.replaceChildren(document.createTextNode(v.toLocaleString('en-GB') + ' '), node('em', 'mm'));
     }
     $('total-n').textContent = model.modules;
-    put('draft', state);
+    put(draftKey, state);
     if (location.hash.startsWith('#v=1&design=') && location.protocol !== 'file:') {
       try {
         history.replaceState(null, '', '#' + encode(state));
@@ -952,7 +956,9 @@
   });
   sync();
   cameraUI();
-  const inspect=new URLSearchParams(location.search).get('inspect');
+  if(openBackExample){Object.assign(pose,{yaw:Math.PI-.36,pitch:.45});draw();}
+  const inspect=query.get('inspect');
+  if(inspect==='hardware')openKit('hardware');
   if(inspect==='frame'||inspect==='hinge'){
     if(inspect==='hinge'){
       const mod=model.modulesList.find(m=>view.hasHinge(m.id));

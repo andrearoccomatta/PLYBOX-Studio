@@ -1,0 +1,121 @@
+// Workshop sections are drawn in assembly order. Dimensions are in millimetres.
+globalThis.PlyJointDetails=(()=>{
+  let sheetId=0;
+  const sheets={
+    connector:{view:'Vertical section',states:['Assembled','Separated'],parts:[
+      ['Confirmat screw','7 × 50 mm, countersunk'],['Cap panel','18 mm ply · Ø7 clearance'],['Upright','Ø5 pilot in the centre of the edge']]},
+    cup:{view:'Horizontal section · hinge side',states:['Clipped in','Unclipped'],parts:[
+      ['Cup in door','Ø35 × 13 mm blind bore'],['Unsprung hinge arm','Pivots on the cup and clips to the plate'],['Mounting plate','Screws to the inside face of the upright']]},
+    latch:{view:'Vertical section · free edge',states:['Latched','Released'],parts:[
+      ['Packer and adapter','Fixed under the top panel'],['Magnetic plunger','Long TIP-ON · approx. 38 mm stroke'],['Catch plate','Screwed to the inside of the door']]},
+    pin:{view:'Vertical section · shelf edge',states:['Supported','Lifted'],parts:[
+      ['Side or divider','Ø5 × 8 mm blind hole'],['Stopped steel pin','Four per shelf'],['Loose shelf','1.5 mm fitting clearance per side']]},
+    insert:{view:'Vertical section · underside',states:['Assembled','Separated'],parts:[
+      ['Timber insert','M6 × 13 mm, fitted from below'],['Recessed foot','38 mm diameter × 20 mm high'],['M6 foot screw','Check engagement against the actual foot']]},
+    brace:{view:'Rear elevation',states:['First diagonal','Both diagonals'],parts:[
+      ['Inner strip','Flat against the rear edges of the sides'],['Outer strip','2.5 mm spacers at both ends'],['Four end screws','Square the frame before tightening']]}
+  };
+  const path=(d,cls)=>'<path class="'+cls+'" d="'+d+'"/>';
+  const rect=(x,y,w,h,cls,rx=0)=>'<rect class="'+cls+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'"/>';
+  const circ=(x,y,r,cls)=>'<circle class="'+cls+'" cx="'+x+'" cy="'+y+'" r="'+r+'"/>';
+  function tag(n,x,y,tx,ty){
+    return path('M'+x+' '+y+'L'+tx+' '+ty,'jd-lead')+circ(tx,ty,2,'jd-dot')+circ(x,y,9,'jd-tag')+
+      '<text class="jd-number" x="'+x+'" y="'+(y+3.7)+'" text-anchor="middle">'+n+'</text>';
+  }
+  function arrow(x1,y1,x2,y2){
+    const a=Math.atan2(y2-y1,x2-x1),w=3,h=6;
+    return path('M'+x1+' '+y1+'L'+x2+' '+y2,'jd-action')+path('M'+[x2-h*Math.cos(a)-w*Math.sin(a),y2-h*Math.sin(a)+w*Math.cos(a)]+'L'+[x2,y2]+'L'+[x2-h*Math.cos(a)+w*Math.sin(a),y2-h*Math.sin(a)-w*Math.cos(a)],'jd-action');
+  }
+  const move=(x,y,shapes)=>'<g transform="translate('+x+' '+y+')">'+shapes+'</g>';
+  function drawing(key,state,brace){
+    const id='jd-'+(++sheetId),s=state,metal='jd-metal';
+    function ply(x,y,w,h,vertical=false){
+      return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="url(#'+id+(vertical?'v':'h')+')" class="jd-board"/>';
+    }
+    let art='';
+    if(key==='connector'){
+      const cap=s?76:62,post=s?127:cap+30,head=s?7:cap;
+      art=ply(77,cap,183,30)+ply(151,post,30,174-post,true)+
+        path('M158 '+cap+'l3.8 4v26h8.4v-26l3.8 -4z','jd-hole')+
+        path('M162 '+post+'v'+Math.min(52,173-post)+'l4 2 4 -2v-'+Math.min(52,173-post)+'z','jd-hole')+
+        path('M166 3V178','jd-axis');
+      art+=move(166,head,path('M-8 0h16L5 4v18H3.7v56L0 85l-3.7 -7V22H-5V4z',metal)+
+        Array.from({length:10},(_,i)=>path('M-4 '+(26+i*5)+'l8 -3','jd-thread')).join('')+
+        path('M-3 0l1 2h4l1 -2','jd-line'));
+      art+=tag(1,222,head+11,173,head+7)+tag(2,61,cap-14,90,cap+10)+tag(3,225,post+30,170,post+27);
+    }else if(key==='cup'){
+      const dx=s?38:0;
+      art=ply(62,28,30,125,true)+ply(97+dx,121,158,30)+
+        move(dx,0,path('M109 121v14q0 7 7 7h27q7 0 7-7v-14','jd-hole')+
+          path('M105 120h49v4h-5v9q0 6-6 6h-26q-6 0-6-6v-9h-6z',metal)+
+          path('M112 121h36v10q0 5-5 5h-25q-6 0-6-5z','jd-dark')+
+          path('M122 132l-16-18 -6-19 5-3 8 19 16 17z',metal)+
+          path('M134 129l-17-23 -7-15 4-2 9 17 16 20z',metal)+
+          path('M99 100l-5-9 -1-34h10l1 29 8 12 -4 4z',metal)+
+          circ(107,99,3,'jd-bolt')+circ(125,130,2.5,'jd-bolt'))+
+        rect(92,54,4,42,metal,1)+rect(96,61,4,25,'jd-dark',1);
+      if(s)art+=arrow(124,74,104,74);
+      art+=tag(1,213+dx,159,145+dx,136)+tag(2,182,42,103+dx,78)+tag(3,39,63,94,65);
+    }else if(key==='latch'){
+      const shift=s?52:0,x=213+shift;
+      art=ply(55,34,190,24)+ply(81,58,126,25)+rect(96,83,111,14,'jd-dark',3)+
+        rect(92,82,115,4,metal,1)+rect(205,85,7+shift,8,metal,2)+rect(210+shift,84,3,10,'jd-magnet',1)+
+        rect(x,83,2,13,metal)+ply(x+2,65,25,94,true);
+      if(s)art+=path('M215 105v50','jd-axis')+arrow(220,143,x-4,143);
+      else art+=arrow(x+57,121,x+33,121);
+      art+=tag(1,66,96,111,73)+tag(2,135,131,s?231:202,89)+tag(3,296,53,x+1,87);
+    }else if(key==='pin'){
+      const sy=s?64:89;
+      art=ply(97,28,32,130,true)+ply(132,sy,111,27)+
+        path('M129 116h-14v9h14z','jd-hole')+
+        rect(115,117,33,7,metal,2)+rect(128,116,2.5,9,'jd-dark',1);
+      if(s)art+=arrow(193,98,193,110);
+      art+=tag(1,62,91,112,102)+tag(2,171,154,141,121)+tag(3,271,sy-9,220,sy+9);
+    }else if(key==='insert'){
+      const fy=s?18:0,by=s?39:0;
+      art=ply(64,35,182,31)+path('M154 66V43h16v23z','jd-hole')+
+        path('M155 45h14v17h4v4h-22v-4h4z',metal)+rect(160,49,4,17,'jd-hole')+
+        Array.from({length:4},(_,i)=>path('M154 '+(48+i*3.6)+'l16 -2','jd-thread')).join('')+
+        move(0,fy,path('M128 67h68l-4 34h-20v-12h-20v12h-20z','jd-dark')+
+          path('M150 83h24v6h-24z',metal)+rect(159,67,6,21,'jd-hole'))+
+        move(0,by,path('M159 51h6v39h5v4q-8 5-16 0v-4h5z',metal)+
+          Array.from({length:4},(_,i)=>path('M159 '+(54+i*4)+'l6 -2','jd-thread')).join(''));
+      art+=tag(1,101,18,157,52)+tag(2,236,96+fy,189,83+fy)+tag(3,108,140+by/2,157,92+by);
+    }else{
+      const scale=Math.min(208/(brace?.dx??398),110/Math.abs(brace?.dy??270));
+      const w=brace?Math.max(38,brace.dx*scale):184,h=brace?Math.max(24,Math.abs(brace.dy)*scale):98;
+      const a=160-w/2,b=160+w/2,t=90-h/2,d=90+h/2;
+      art=ply(a-5,t-11,w+10,8)+ply(a-5,d+3,w+10,8)+ply(a-5,t-3,9,h+6,true)+ply(b-4,t-3,9,h+6,true)+
+        path('M'+a+' '+d+'L'+b+' '+t,'jd-strap')+
+        path('M'+a+' '+t+'L'+b+' '+d,s?'jd-strap jd-outer':'jd-axis');
+      for(const [x,y] of [[a,d],[b,t],...(s?[[a,t],[b,d]]:[])])art+=circ(x,y,3,'jd-bolt');
+      art+=tag(1,63,151,160-w*.22,90+h*.22)+tag(3,280,29,b,t);
+      if(s)art+=tag(2,246,153,160+w*.23,90+h*.23);
+    }
+    const pattern=(k,angle)=>'<pattern id="'+id+k+'" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate('+angle+')"><rect width="6" height="6" fill="#f2e1c5"/><path d="M0 .5H6M0 4.5H6" stroke="#cfae83" stroke-width=".65"/></pattern>';
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','24 0 280 188');svg.setAttribute('class','joint-drawing jd-svg');
+    svg.setAttribute('role','img');svg.setAttribute('aria-label',sheets[key].view+' · '+sheets[key].states[s]+'. '+sheets[key].parts.map(([n],i)=>(i+1)+' '+n).join(', '));
+    svg.innerHTML='<defs>'+pattern('h',0)+pattern('v',90)+'</defs>'+art;
+    return svg;
+  }
+  function create(key,{print=false,brace}={}){
+    const spec=sheets[key],make=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;};
+    const root=make('figure','jd-figure'),bar=make('figcaption','jd-head',spec.view);
+    const group=make('div','jd-states'),body=make('div','jd-body'),stage=make('div','jd-stage'),legend=make('ol','jd-legend');
+    for(const [name,hint] of spec.parts){
+      const li=make('li','');li.append(make('span','jd-index',String(legend.children.length+1)),make('span','jd-key',name),make('small','',hint));legend.append(li);
+    }
+    if(print){
+      stage.classList.add('jd-pair');
+      spec.states.forEach((name,i)=>{const side=make('div','');side.append(make('small','jd-phase',name),drawing(key,i,brace));stage.append(side);});
+    }else{
+      group.setAttribute('role','group');group.setAttribute('aria-label','Joint illustration state');
+      function set(i){stage.replaceChildren(drawing(key,i,brace));[...group.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));}
+      spec.states.forEach((label,i)=>{const b=make('button','',label);b.type='button';b.onclick=()=>set(i);group.append(b);});
+      bar.append(group);set(key==='brace'?1:0);
+    }
+    body.append(stage,legend);root.append(bar,body);return root;
+  }
+  return {create};
+})();

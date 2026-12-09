@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
   <title>PLYBOX — Furniture Studio</title>
-  <link rel="stylesheet" href="styles.css?v=11">
-  <script defer src="model.js?v=11"></script>
-  <script defer src="joinery.js?v=12"></script>
+  <link rel="stylesheet" href="styles.css?v=14">
+  <script defer src="model.js?v=14"></script>
+  <script defer src="joinery.js?v=14"></script>
   <script defer src="scene.js?v=11"></script>
-  <script defer src="fabrication.js?v=11"></script>
+  <script defer src="fabrication.js?v=14"></script>
   <link rel="preload" as="image" href="plywood-face-1k.webp">
-  <script defer src="renderer.js?v=11"></script>
-  <script defer src="drawing.js?v=5"></script>
-  <script defer src="workshop.js?v=12"></script>
-  <script defer src="kit.js?v=12"></script>
-  <script defer src="main.js?v=11"></script>
+  <script defer src="renderer.js?v=14"></script>
+  <script defer src="drawing.js?v=14"></script>
+  <script defer src="joint-details.js?v=14"></script>
+  <script defer src="workshop.js?v=14"></script>
+  <script defer src="kit.js?v=14"></script>
+  <script defer src="main.js?v=14"></script>
 </head>
 <body>
   <header class="topbar">
@@ -129,7 +130,8 @@
               <option value="24">24 mm</option>
               <option value="30">30 mm</option>
             </select></label>
-          <label class="row">Back panel<input class="switch" type="checkbox" id="back"></label><label
+          <label class="row">Back panel<input class="switch" type="checkbox" id="back"></label>
+          <p id="brace-note" class="kit-caption" hidden>Two steel diagonals brace the open back. See Joints and fixings for their cut lengths.</p><label
             class="row">Internal shelving<input class="switch" type="checkbox" id="shelves"></label>
           <button class="quiet bordered construction-detail" id="construction-detail">Joints and fixings ↗</button>
         </section>

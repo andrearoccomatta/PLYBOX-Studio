@@ -8,9 +8,9 @@ require('../renderer.js');
 test('sideboard fittings are counted from actual panel joints and feet',()=>{
   const m=Plybox.build(Plybox.presets.sideboard),{plans,counts,issues}=PlyJoinery.designPlan(m);
   assert.deepEqual(issues,[]);
-  assert.deepEqual(counts,{connector:24,dowel:8,foot:8,insert:8,bolt:8,pin:12,hinge:4,plate:4,hingeScrew:16,latch:2,adapter:2,packer:2,adapterScrew:4,restraint:1});
+  assert.deepEqual(counts,{connector:24,foot:8,insert:8,bolt:8,pin:12,hinge:4,plate:4,hingeScrew:16,latch:2,adapter:2,packer:2,adapterScrew:4,restraint:1});
   const {holes}=plans.get(m.kits[0]);
-  for(const [type,n] of [['pilot',24],['connector',24],['dowelTop',8],['dowelPost',8],['pin',12],['insert',8],['cup',4],['plate',4],['adapter',2],['strike',2]])
+  for(const [type,n] of [['pilot',24],['connector',24],['pin',12],['insert',8],['cup',4],['plate',4],['adapter',2],['strike',2]])
     assert.equal(holes.filter(h=>h.type===type).length,n);
   assert.ok(holes.filter(h=>h.panel.startsWith('front')).every(h=>h.face==='zn'));
 });
@@ -72,11 +72,10 @@ test('top and base share front-to-back fixing stations on every upright across t
         assert.ok(head.axis===1&&head.sign===1);
         assert.ok(pilots.some(h=>h.face==='yp'&&Math.abs(post.z+h.offset[2]-top.z-head.offset[2])<.001));
       }
-      const sockets=holes.filter(h=>h.panel==='top'&&h.mate===post.panel&&h.type==='dowelTop');
-      const seats=holes.filter(h=>h.panel===post.panel&&h.type==='dowelPost');
-      assert.equal(sockets.length,2);assert.equal(seats.length,2);
-      for(const socket of sockets)assert.ok(zs.every(z=>Math.abs(z-top.z-socket.offset[2])>9.1));
-      sockets.forEach((op,i)=>assert.ok(Math.abs((top.z+top.sz/2-op.v)-(post.z+post.sz/2-seats[i].v))<.001));
+      const topJoint=holes.filter(h=>h.panel==='top'&&h.mate===post.panel);
+      assert.equal(topJoint.length,zs.length);
+      assert.ok(topJoint.every(h=>h.type==='connector'&&h.face==='yp'));
+      assert.deepEqual(holes.filter(h=>h.panel===post.panel&&h.mate==='top'),pilots);
       if(back)assert.equal(back.z+back.sz/2,post.z-post.sz/2);
     }
     assert.ok(fittings.filter(f=>f.style==='connector').every(f=>['top','base','back'].includes(f.owner)));
@@ -103,7 +102,7 @@ test('bay edits, repeated modules and out-of-range construction',()=>{
   const edited=Plybox.build({nx:2,front:'open',edits:{'1.0.0.1':{closed:true,shelves:2}}});
   const plan=PlyJoinery.designPlan(edited);assert.deepEqual(plan.issues,[]);
   assert.equal(plan.counts.pin,28);assert.equal(plan.counts.hinge,2);assert.equal(plan.counts.foot,16);
-  for(const patch of [{ny:2},{nz:2},{t:12},{back:false},{h:1300},{d:100}]){
+  for(const patch of [{ny:2},{nz:2},{t:12},{h:1300},{d:100}]){
     const result=PlyJoinery.designPlan(Plybox.build(patch));
     assert.ok(result.issues.length);assert.deepEqual(result.counts,{});
   }
@@ -117,6 +116,30 @@ test('negative-pitch framing and lower-face picking include the base',()=>{
   const hit=StudioScene.pick(m,f,640,420,...f.project([p.x,p.y-p.sy/2,p.z]),true);
   assert.equal(hit.part.panel,'base');assert.equal(hit.face,'yn');
   const foot=m.pieces.find(p=>p.round);assert.ok(PlyView.mesh({pieces:[foot]}).some(face=>face.normal[1]===-1));
+});
+
+test('open-back kits use two measured rear straps and four pilots per module',()=>{
+  for(const [w,h,d] of [[300,300,250],[1260,480,400],[1800,750,600]]){
+    const m=Plybox.build({w,h,d,back:false,nx:2}),design=PlyJoinery.designPlan(m),p=design.plans.get(m.kits[0]);
+    assert.deepEqual(design.issues,[]);
+    assert.equal(design.counts.brace,4);assert.equal(design.counts.braceScrew,8);assert.equal(design.counts.spacer,4);
+    const base=m.pieces.find(b=>b.panel==='base');
+    const holes=p.holes.filter(h=>h.type==='bracePilot');
+    assert.equal(holes.length,4);
+    const bars=p.fittings.filter(f=>f.style==='brace');
+    assert.equal(bars.length,2);assert.equal(bars[0].dy,-bars[1].dy);
+    for(const bar of bars){
+      const a=bar.offset.map((v,i)=>v+[base.x,base.y,base.z][i]),b=[a[0]+bar.dx,a[1]+bar.dy,a[2]];
+      assert.equal(bar.cutLength,15+Math.hypot(b[0]-a[0],b[1]-a[1]));
+      assert.equal(a[2],-d/2+8);
+      for(const end of [a,b])assert.ok(holes.some(h=>{
+        const post=m.pieces.find(s=>s.panel===h.panel);
+        return h.face==='zn'&&h.offset.every((v,i)=>Math.abs(v+[post.x,post.y,post.z][i]-end[i])<.001);
+      }));
+    }
+    assert.ok(m.pieces.filter(b=>b.panel).every(b=>b.z-b.sz/2>=-d/2+8-.001));
+    assert.equal(PlyJoinery.designPlan(Plybox.build({back:true})).counts.brace,undefined);
+  }
 });
 
 test('the top has an open clearance bore and its upright has a 32 mm blind pilot on the same axis',()=>{

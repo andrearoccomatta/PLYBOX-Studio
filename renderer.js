@@ -171,9 +171,9 @@ globalThis.PlyView = (() => {
         const p=owners.get(fit.owner);
         if(!p)continue;
         const start=polys.length,pos=fit.offset.map((v,i)=>v+[p.x,p.y,p.z][i]);
+        if(fit.style==='brace')hardware.brace(pos,fit,model.spread??0,p.sz);
         if(fit.style==='pin')stud(pos,fit.axis,fit.sign,2.4,7.5,metal);
         if(fit.style==='connector')hardware.connector(pos,fit.axis,fit.sign,model.spread??0);
-        if(fit.style==='dowel' && model.showDowels)stud(pos,fit.axis,fit.sign,4,10,[.76,.61,.40]);
         if(fit.style==='hinge'){
           const move=pt=>p.swing?StudioScene.swing(pt,p.swing,StudioScene.hingeLine(p)):pt;
           const lift=Math.max(0,(model.spread??0)-.35)*34;
@@ -719,7 +719,7 @@ globalThis.PlyView = (() => {
         const plan=kit.plan??construction.plans.get(original);
         const spread=scene==='assembly'?amount:0;
         const holes=spread?plan?.holes:plan?.holes.filter(h=>h.type==='cup');
-        const polys = mesh({...kit,holes,fittings:plan?.fittings,spread,showDowels:spread>0}),
+        const polys = mesh({...kit,holes,fittings:plan?.fittings,spread}),
           count = polys.reduce((n, p) => n + (p.points.length - 2) * 3, 0);
         const batch = {
           kit: {
