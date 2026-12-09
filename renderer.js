@@ -211,40 +211,36 @@ globalThis.PlyView = (() => {
         base=colour;N=normal;tex=uv;mat=kind;
       }`;
     const frag = `precision highp float;
-      uniform vec4 unit;uniform vec3 eye;uniform float mmPixel;
+      uniform vec4 unit;uniform vec3 eye;uniform float shadowSide;
       uniform bool shadowPass,shadowsOn,faceReady,edgeReady;
       uniform sampler2D shadowMap,faceMap,edgeMap;varying vec3 lightCoord;
       varying vec3 base,local,N;varying vec2 tex;varying float mat;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(37.7,19.1)))*4375.13);}
-      float noise(vec2 p){vec2 i=floor(p),s=fract(p);s=s*s*(3.-2.*s);
-        return mix(mix(hash(i),hash(i+vec2(1.,0.)),s.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),s.x),s.y);}
+      float shadowCoverage(vec3 n,vec3 light){
+        vec2 texel=lightCoord.xy*shadowSide-.5;
+        vec2 origin=floor(texel), fraction=fract(texel);
+        vec3 across=normalize(cross(vec3(0.,1.,0.),light));
+        float facing=dot(n,light);
+        vec2 gradient=vec2(dot(n,across),dot(n,cross(light,across))) /
+          (facing<0.?min(facing,-.15):max(facing,.15));
+        float covered=0., total=0.;
+        for(int y=-2;y<=3;y++)for(int x=-2;x<=3;x++){
+          vec2 index=vec2(float(x),float(y)), delta=index-fraction;
+          vec2 kernel=1.-smoothstep(vec2(0.),vec2(3.),abs(delta));
+          float weight=kernel.x*kernel.y;
+          vec2 depth=texture2D(shadowMap,(origin+index+.5)/shadowSide).rg;
+          float receiver=lightCoord.z+(dot(delta,gradient)-.8)/shadowSide-.00004;
+          covered+=weight*step(dot(depth,vec2(1.,1./255.)),receiver);
+          total+=weight;
+        }
+        return covered/total;
+      }
       void main(){
         if(shadowPass){float z=gl_FragCoord.z*255.;gl_FragColor=vec4(floor(z)/255.,fract(z),0.,1.);return;}
         vec3 n=normalize(N);vec3 L=normalize(vec3(-.54,.82,.69));
         float diffuse=.72+.26*max(0.,dot(n,L))+.07*max(0.,n.y);
-        float detail=1.-smoothstep(.8,4.,mmPixel);
-        float grain=1.;
         vec3 surface=base;
-        if(mat>1.5){
-          if(edgeReady){
-            surface=texture2D(edgeMap,tex/vec2(250.,19.24)).rgb;
-          }else{
-          float ply=tex.y/1.48;
-          float adhesive=1.-smoothstep(.025,.15,abs(fract(ply+.5)-.5));
-          grain+=detail*(.10*cos(ply*3.14159)-.16*adhesive);
-          }
-        }else if(mat>.5){
-          if(faceReady){
-            surface=texture2D(faceMap,tex/500.).rgb;
-          }else{
-          float bend=2.6*sin(tex.x*.005+tex.y*.015)+.7*sin(tex.x*.019);
-          float ring=tex.y+bend;
-          float flow=noise(vec2(tex.x*.003,tex.y*.014));
-          float broad=noise(vec2(tex.x*.0035,ring*.044+flow*1.8))-.5;
-          float fibre=.5+.5*sin(ring*1.02+.35*sin(tex.x*.03));
-          grain+=.15*broad-.024*detail*pow(fibre,7.);
-          }
-        }
+        if(mat>1.5 && edgeReady) surface=texture2D(edgeMap,tex/vec2(250.,19.24)).rgb;
+        if(mat>.5 && mat<1.5 && faceReady) surface=texture2D(faceMap,tex/500.).rgb;
         vec3 refl=reflect(-eye,n);
         float window=pow(max(0.,dot(refl,normalize(vec3(-.42,.34,.88)))),9.);
         float sheen=(.035+.12*window)*(mat<.5?1.:.32);
@@ -264,17 +260,8 @@ globalThis.PlyView = (() => {
         float ends=exp(-abs(local.y-20.-unit.w)*.075)+exp(-abs(local.y-20.-unit.y+unit.w)*.075);
         occlusion*=1.-recess*depth*(contact+.12*min(1.,ends));
         float bounce=.965+.038*clamp(local.y/unit.y,0.,1.);
-        if(shadowsOn){
-          float shade=0.;
-          for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-            vec2 sampleDepth=texture2D(shadowMap,lightCoord.xy+vec2(float(i),float(j))*.0015).rg;
-            float cosine=abs(dot(n,L));
-            float bias=.001+.0024*sqrt(max(0.,1.-cosine*cosine))/max(.25,cosine);
-            shade+=step(dot(sampleDepth,vec2(1.,1./255.))+bias,lightCoord.z);
-          }
-          diffuse*=1.-shade*.028;
-        }
-        gl_FragColor=vec4((surface*grain*diffuse*bounce+vec3(1.,.98,.91)*spec)*occlusion,1.);
+        if(shadowsOn) diffuse*=1.-.25*shadowCoverage(n,L);
+        gl_FragColor=vec4((surface*diffuse*bounce+vec3(1.,.98,.91)*spec)*occlusion,1.);
       }`;
 
     function shader(type, src) {
@@ -307,21 +294,21 @@ globalThis.PlyView = (() => {
       offset += size;
     }
     const loc = Object.fromEntries(['right', 'up', 'eye', 'scale', 'middle', 'clipDepth', 'offset',
-      'unit', 'mmPixel','lightSpan','shadowPass','shadowsOn','shadowMap','faceMap','edgeMap','faceReady','edgeReady'
+      'unit','shadowSide','lightSpan','shadowPass','shadowsOn','shadowMap','faceMap','edgeMap','faceReady','edgeReady'
     ].map(k => [k, gl.getUniformLocation(prog, k)]));
     gl.enable(gl.DEPTH_TEST);
-    // Dithering the encoded high byte would introduce false self-shadowing.
-    gl.disable(gl.DITHER);
+    const shadowSide=Math.min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+    gl.uniform1f(loc.shadowSide,shadowSide);
     const shadowTarget=gl.createFramebuffer(), shadowTexture=gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D,shadowTexture);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,shadowSide,shadowSide,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     const depthBuffer=gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER,depthBuffer);
-    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,1024,1024);
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,shadowSide,shadowSide);
     gl.bindFramebuffer(gl.FRAMEBUFFER,shadowTarget);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,shadowTexture,0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depthBuffer);
@@ -383,10 +370,12 @@ globalThis.PlyView = (() => {
           gl.bindFramebuffer(gl.FRAMEBUFFER,shadowTarget);
           gl.bindTexture(gl.TEXTURE_2D,null);
           gl.uniform1i(loc.shadowPass,1);
-          gl.viewport(0,0,1024,1024);
+          gl.disable(gl.DITHER);
+          gl.viewport(0,0,shadowSide,shadowSide);
           gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
           drawInstances(m.kits);
           gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+          gl.enable(gl.DITHER);
           dirtyShadow=false;
         }
         gl.uniform1i(loc.shadowPass,0);gl.bindTexture(gl.TEXTURE_2D,shadowTexture);
@@ -398,7 +387,6 @@ globalThis.PlyView = (() => {
         gl.uniform1f(loc.middle, m.height / 2);
         gl.uniform1f(loc.clipDepth, m.width + m.height + m.depth);
         gl.uniform4fv(loc.unit, m.unit);
-        gl.uniform1f(loc.mmPixel, 1 / f.scale);
         drawInstances(m.kits);
       }
     };
@@ -417,9 +405,12 @@ globalThis.PlyView = (() => {
       canvas = next;
     }
     const full = (engine?.maxTexture ?? 4096) >= 4096 && !navigator.connection?.saveData;
-    for(const [kind,filename] of [[1,full ? 'plywood-face-4k.webp' : 'plywood-face-1k.webp'],[2,'plywood-edge.webp']]){
+    const maps=[[1,'plywood-face-1k.webp'],[2,'plywood-edge.webp']];
+    if(full) maps.push([1,'plywood-face-4k.webp']);
+    for(const [kind,filename] of maps){
       const picture = new Image();
       picture.onload = () => {
+        if((materialImages[kind]?.width ?? 0) > picture.width) return;
         let bitmap = picture;
         if(engine && picture.width > engine.maxTexture) {
           bitmap = document.createElement('canvas');
@@ -428,7 +419,9 @@ globalThis.PlyView = (() => {
           bitmap.getContext('2d').drawImage(picture,0,0,bitmap.width,bitmap.height);
         }
         materialImages[kind] = bitmap;
-        engine?.setMaterial(kind,bitmap);
+        try { engine?.setMaterial(kind,bitmap); }
+        catch(error) { if(location.protocol !== 'file:') throw error; }
+        canvas.dataset[kind === 1 ? 'facePixels' : 'edgePixels'] = String(bitmap.width);
         onMaterialsChanged?.();
       };
       picture.src = filename;
@@ -449,7 +442,8 @@ globalThis.PlyView = (() => {
         height: h
       } = canvas.getBoundingClientRect();
       if (!w || !h) return;
-      const ratio = Math.min(devicePixelRatio || 1, 2);
+      const targetRatio=Math.max(engine ? 1.5 : 1,devicePixelRatio || 1);
+      const ratio=Math.min(targetRatio,2.5,Math.sqrt(3600000/(w*h)));
       for (const c of [canvas, background, overlay]) {
         if (c.width !== Math.round(w * ratio) || c.height !== Math.round(h * ratio)) {
           c.width = Math.round(w * ratio);
