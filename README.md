@@ -17,6 +17,8 @@ Open `index.html` in a modern browser. For link sharing or an embedded deploymen
 
 ## Viewing and editing
 
+**All front faces** sets the finish on the forward-facing side of each panel across all modules. On an open unit this includes the front edges of the frame, dividers and shelves and the visible face of the back panel. Doors also take this finish when present. A group with different finishes displays **Mixed finishes**. A single swatch click can be undone.
+
 Choose **Finishes → Individual surface** and click the model, or choose a module, panel and surface from the inspector. Each broad face and each of the four cut edges can have its own finish. **Both broad faces** sets the two sides together. **Restore default finish** affects only the selected surface. Each repeated module retains its own choices in saved designs, drawings and schedules. Sheet planning groups panels by both broad-face finishes and thickness. Edge finishing is specified separately from sheet cost.
 
 Select a bay on the front of the model to edit its front, finish and shelf count. Repeated modules can have different layouts. The bay selector in Construction provides keyboard access and reaches modules behind the front row. Whole-design finish, front layout and shelving controls apply across all modules.

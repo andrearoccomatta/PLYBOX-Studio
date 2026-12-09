@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#f8f7f3">
   <title>PLYBOX — Furniture Studio</title>
   <link rel="stylesheet" href="styles.css?v=6">
-  <script defer src="model.js?v=5"></script>
+  <script defer src="model.js?v=7"></script>
   <script defer src="scene.js?v=5"></script>
   <link rel="preload" as="image" href="plywood-face-1k.webp">
   <script defer src="renderer.js?v=5"></script>
   <script defer src="drawing.js?v=5"></script>
   <script defer src="kit.js?v=5"></script>
-  <script defer src="main.js?v=5"></script>
+  <script defer src="main.js?v=7"></script>
 </head>
 <body>
   <header class="topbar">
@@ -83,7 +83,7 @@
         <section id="finish-panel">
           <div class="section-title"><h3>Finishes</h3><span id="finish-label"></span></div>
           <div class="finish-scope" role="group" aria-label="Apply finish to">
-            <button id="finish-fronts" aria-pressed="true">All fronts</button>
+            <button id="finish-fronts" aria-pressed="true" aria-describedby="front-scope-help">All front faces</button>
             <button id="finish-surface" aria-pressed="false">Individual surface</button>
           </div>
           <div id="surface-controls" hidden>
@@ -92,6 +92,7 @@
             <label class="row">Surface<select id="surface-face"></select></label>
           </div>
           <div id="swatches" role="group" aria-label="Finishes"></div>
+          <p id="front-scope-help" class="kit-caption">Applies to doors, front edges and the front face of back panels.</p>
           <button class="quiet" id="restore-face" hidden>Restore default finish</button>
         </section>
         <section>

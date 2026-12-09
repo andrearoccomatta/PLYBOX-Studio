@@ -96,8 +96,6 @@
     if ('finish' in patch) clear.push('finish');
     if ('front' in patch || 'bayMask' in patch) clear.push('closed');
     if ('shelves' in patch) clear.push('shelves');
-    if ('finish' in patch && !('surfaces' in patch))
-      patch = {...patch, surfaces: clearFrontFaces()};
     if (clear.length && !('edits' in patch)) {
       const edits = {};
       for (const [key, data] of Object.entries(state.edits)) {
@@ -193,7 +191,7 @@
     $('size-fields').append(row);
   }
   for (const [key, [name, colour]] of Object.entries(finishes)) {
-    const b = button('', () => surfaceSelection ? applySurface(key) : update({finish:key}),
+    const b = button('', () => surfaceSelection ? applySurface(key) : applyFrontFinish(key),
       'swatch' + (key === 'birch' ? ' wood' : ''));
     b.title = name;
     b.setAttribute('aria-label', name);
@@ -246,13 +244,20 @@
     return s ? s.id + '.' + s.bay : '';
   }
 
-  function clearFrontFaces(target) {
+  function applyFrontFinish(frontFacing) {
     const surfaces={...state.surfaces};
     for(const [key,faces] of Object.entries(surfaces)) {
-      if(target ? key!==target : !/\.front\d$/.test(key))continue;
-      const remaining={...faces}; delete remaining.zp; delete remaining.zn;
+      if(!Object.hasOwn(faces,'zp'))continue;
+      const remaining={...faces}; delete remaining.zp;
       if(Object.keys(remaining).length)surfaces[key]=remaining;else delete surfaces[key];
     }
+    update({frontFacing,surfaces});
+  }
+  function clearFrontFaces(target,finish) {
+    const surfaces={...state.surfaces}, remaining={...surfaces[target]};
+    delete remaining.zp; delete remaining.zn;
+    if(finish && state.frontFacing && finish!==state.frontFacing)remaining.zp=finish;
+    if(Object.keys(remaining).length)surfaces[target]=remaining;else delete surfaces[target];
     return surfaces;
   }
 
@@ -271,18 +276,23 @@
   function applySurface(finish) {
     const s=surfaceSelection, key=s.id+'.'+s.panel;
     const piece=model.modulesList.find(m=>m.id===s.id).kit.pieces.find(p=>p.panel===s.panel);
-    const surfaces={...state.surfaces}, changes={...surfaces[key]};
-    for(const face of faceKeys(piece,s.face)) {
-      const base=face[0]==='xyz'[piece.grain] ? piece.material : 'birch';
+    const surfaces={...state.surfaces};
+    setFaceFinishes(surfaces,key,piece,faceKeys(piece,s.face),finish);
+    update({surfaces});
+  }
+  function setFaceFinishes(surfaces,key,piece,keys,finish) {
+    const changes={...surfaces[key]};
+    for(const face of keys) {
+      const base=Plybox.defaultFinish(piece,face);
       if(finish && finish!==base)changes[face]=finish;else delete changes[face];
     }
     if(Object.keys(changes).length)surfaces[key]=changes;else delete surfaces[key];
-    update({surfaces});
   }
   function finishUI() {
     const active=Boolean(surfaceSelection);
     $('surface-controls').hidden=!active;
     $('restore-face').hidden=!active;
+    $('front-scope-help').hidden=active;
     $('finish-fronts').setAttribute('aria-pressed',String(!active));
     for(const id of ['pick-surface','finish-surface'])$(id).setAttribute('aria-pressed',String(active));
     $('interaction-hint').textContent=active?'Click a surface · Drag to orbit':
@@ -313,6 +323,13 @@
       $('restore-face').disabled=!keys.some(k=>Object.hasOwn(part.faces||{},k));
       view.setSurface({...s,face:s.face==='both'?defaultFace(part):s.face});
     }else{
+      const frontColours=new Set();
+      for(const kit of model.kits)for(const part of kit.pieces)if(part.panel){
+        const finish=Plybox.faceFinish(part,'zp');
+        frontColours.add(finish==='edge'?'birch':finish);
+      }
+      current=frontColours.size===1?[...frontColours][0]:null;
+      label=current?finishes[current][0]:'Mixed finishes';
       $('finish-birch').title=finishes.birch[0];$('finish-birch').setAttribute('aria-label',finishes.birch[0]);
       view.setSurface(null);
     }
@@ -353,7 +370,7 @@
     if (!selected) return;
     const key = selectionKey(selected);
     update({
-      ...(field==='finish'?{surfaces:clearFrontFaces(selected.id+'.front'+selected.bay)}:{}),
+      ...(field==='finish'?{surfaces:clearFrontFaces(selected.id+'.front'+selected.bay,value)}:{}),
       edits: {
         ...state.edits,
         [key]: {
@@ -413,7 +430,7 @@
     $('bay-closed').checked = bay.closed;
     const frontFaces=state.surfaces[selected.id+'.front'+selected.bay] || {};
     $('inherit-bay').disabled = !Object.hasOwn(state.edits, selectionKey(selected)) && !frontFaces.zp && !frontFaces.zn;
-    $('bay-finish').value = frontFaces.zp ?? bay.finish;
+    $('bay-finish').value = frontFaces.zp ?? state.frontFacing ?? bay.finish;
     $('bay-finish').disabled = !bay.closed;
     const shelves = $('bay-shelves');
     if (shelves.options.length !== model.maxShelves + 1) {

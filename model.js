@@ -21,6 +21,7 @@ globalThis.Plybox = (() => {
     bayMask: 0,
     edits: {},
     surfaces: {},
+    frontFacing: null,
     back: true,
     shelves: true,
     finish: 'ember'
@@ -82,6 +83,7 @@ globalThis.Plybox = (() => {
     if (['mixed', 'open', 'closed', 'custom'].includes(raw.front)) p.front = raw.front;
     if (Number.isInteger(raw.bayMask)) p.bayMask = raw.bayMask & 31;
     if (Object.hasOwn(finishes, raw.finish)) p.finish = raw.finish;
+    if (Object.hasOwn(finishes, raw.frontFacing)) p.frontFacing = raw.frontFacing;
     p.surfaces = {};
     for (const [key, changes] of Object.entries(raw.surfaces || {})) {
       if (!/^[0-9]\.[0-9]\.[01]\.(top|base|left|right|back|divider[1-4]|front[0-4]|shelf[0-4]-[1-6])$/.test(key) ||
@@ -119,10 +121,13 @@ globalThis.Plybox = (() => {
 
   const directions = ['xp','xn','yp','yn','zp','zn'];
   const faceNames = {xp:'Right',xn:'Left',yp:'Upper',yn:'Lower',zp:'Front',zn:'Rear'};
+  function defaultFinish(piece, face) {
+    if (face === 'zp' && piece.frontFacing) return piece.frontFacing;
+    return face[0] === 'xyz'[piece.grain] ? piece.material : 'birch';
+  }
   function faceFinish(piece, face) {
-    const timberFace = face[0] === 'xyz'[piece.grain];
-    const finish = piece.faces?.[face] ?? (timberFace ? piece.material : 'birch');
-    return !timberFace && finish === 'birch' ? 'edge' : finish;
+    const finish = piece.faces?.[face] ?? defaultFinish(piece,face);
+    return face[0] !== 'xyz'[piece.grain] && finish === 'birch' ? 'edge' : finish;
   }
   function panelName(piece) {
     const id = piece.panel;
@@ -162,6 +167,7 @@ globalThis.Plybox = (() => {
         label,
         panel,
         faces: surfaces[panel],
+        frontFacing: panel ? p.frontFacing : null,
         x: x - w / 2,
         y: y + 20,
         z: z - d / 2,
@@ -320,7 +326,7 @@ globalThis.Plybox = (() => {
     presets,
     bounds,
     partSize,
-    directions,faceNames,faceFinish,panelName,finishSpec,
+    directions,faceNames,defaultFinish,faceFinish,panelName,finishSpec,
     normalise,
     build,
     encode,
