@@ -177,7 +177,7 @@ globalThis.PlyKit = (() => {
         'Lay out the base':'Have the workshop cut, label and predrill each part from the panel maps. Trial a connector and a foot insert in an offcut. Lay the base upside down on padding, seat the inserts, then screw the feet on through their recessed centres.',
         'Position the uprights':'Work with the front edges on padding and the rear edges accessible. Support the uprights and start their connectors from the underside of the base using a 4 mm hex key.',
         'Position the back':'Lay the full-width back across the rear edges of the sides and dividers. Register its bottom edge on the base. Start the rear screws loosely to leave room to square the cabinet.',
-        'Close the frame':'Seat the two locating dowels in each upright. Fit the top over them, start one top screw per upright and compare both front diagonals. Tighten the top, base and rear screws by hand. Stand the cabinet on its feet and check for rocking.',
+        'Close the frame':'Seat the two locating dowels in each upright. Fit the top over them, start the top screws at the same positions as the base screws and compare both front diagonals. Tighten the top, base and rear screws by hand. Stand the cabinet on its feet and check for rocking.',
         'Add the shelves':'Push four stopped pins into the marked faces for each shelf. Slide the shelf in and check all four bearings make contact.',
         'Position the fronts':'Fit the unsprung hinges and clip on each door. Fit the magnetic TIP-ON under the top on the opposite side and transfer its catch plate to the rear of the door. Adjust the gap, then press to latch and press again to release.'
       };

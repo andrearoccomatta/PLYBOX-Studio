@@ -30,8 +30,8 @@ globalThis.PlyWorkshop = (() => {
     download(csv,'text/csv;charset=utf-8',name+'.csv');
   }
   const details={
-    connector:['Frame and back','One visible screw passes through the top into the centre of each side or divider. The base screws into those same uprights from below. The full-width back fits between the top and base and screws directly into every upright from behind. Compare the front diagonals before tightening the rear fixings.'],
-    dowel:['Concealed top dowels','Two beech dowels locate the top on each upright, one near the front and one near the rear. Seat them in the upright first. The screw between the dowels clamps the top in place. Both dowel holes in the top are blind.'],
+    connector:['Frame and back','The top and base use the same screw positions along every side and divider. Each upright has a fixing near each end, with intermediate screws when the distance between them would exceed 320 mm. The full-width back fits between the top and base and screws directly into every upright from behind. Compare the front diagonals before tightening the rear fixings.'],
+    dowel:['Concealed top dowels','Two beech dowels locate the top on each upright, one near the front and one near the rear. Seat them in the upright first. The screws between the dowels clamp the top in place. Both dowel holes in the top are blind.'],
     pin:['Shelf supports','Four stopped steel pins carry each shelf. The shelf is cut 3 mm narrower than the bay, leaving 1.5 mm per side. Neighbouring bays use staggered bores so the blind holes in a shared divider stay apart. Fit the pins before sliding in the shelf.'],
     insert:['Screw-on feet','Install one M6 × 13 mm insert in the underside of the base at each marked centre. Pass an M6 button-head screw up through the steel seat of the foot. Select its length on the actual foot: target 8–10 mm of thread past the seat into the insert, with clearance at the end. The head must sit inside the recess.'],
     cup:['Inset doors','Hang each door on the left using two unsprung Blum 70T3750.TL inset hinges and matching 0 mm plates. Use the rear cup centres and the hinge jig. Set the closed front 5 mm behind the cabinet front with a 3 mm perimeter reveal. Check door weight against the hinge chart and test the swing with the shelves installed.'],
@@ -79,7 +79,7 @@ globalThis.PlyWorkshop = (() => {
       svg.append(n);
     }
     svg.setAttribute('viewBox','0 0 460 '+(front+26));svg.setAttribute('class','joint-drawing');
-    svg.setAttribute('role','img');svg.setAttribute('aria-label','Top fixing plan with '+heads.length+' exposed heads, one centred on each upright.');
+    svg.setAttribute('role','img');svg.setAttribute('aria-label','Top fixing plan with '+heads.length+' exposed heads aligned with the uprights, matching the base.');
     add('text',{x:left,y:back-9},'Rear');
     add('rect',{x:left,y:back,width:w,height:h,fill:'#e9d5b4',stroke:'#776955'});
     for(const post of posts){
@@ -191,7 +191,7 @@ globalThis.PlyWorkshop = (() => {
     const pack=el('section',undefined,'shop-print');
     root.querySelector('.shop-print')?.remove();
     pack.append(el('h1',name),el('p','Workshop prototype · Cabinet '+[model.width,model.height,model.depth].join(' × ')+
-      ' mm (W × H × D, including feet) · '+model.modules+' module(s) · Upright fixings and magnetic push latches, revision 2'));
+      ' mm (W × H × D, including feet) · '+model.modules+' module(s) · Matching top and base fixings, revision 3'));
     pack.append(PlyDrawing(model,name));
     pack.append(el('h2','Hardware for the whole design'));
     const bill=table(['Item','Qty','Budget each']);
@@ -203,7 +203,7 @@ globalThis.PlyWorkshop = (() => {
     if(Object.keys(design.counts).every(id=>Number.isFinite(prices[id])))
       pack.append(el('p','Hardware allowance '+money(Object.entries(design.counts).reduce((total,[id,n])=>total+n*prices[id],0))+'. Plywood and machining are additional.'));
     pack.append(el('h2','Assembly'));
-    pack.append(el('p','Mark the assembled front, bottom and left edges before drilling. Trial the blind holes in offcuts. Fit the feet, then fasten the base to the uprights from below. Position the back against their rear edges. Fit the top over its locating dowels and start one screw per upright. Compare the front diagonals, then fasten the back from behind and tighten the frame by hand. Fit the shelves, doors and wall restraint.'));
+    pack.append(el('p','Mark the assembled front, bottom and left edges before drilling. Trial the blind holes in offcuts. Fit the feet, then fasten the base to the uprights from below. Position the back against their rear edges. Fit the top over its locating dowels and start the screws at the marked positions along every upright. Compare the front diagonals, then fasten the back from behind and tighten the frame by hand. Fit the shelves, doors and wall restraint.'));
     pack.append(el('p','For predrilled parts, use a 4 mm hex key for the frame, the matching insert and foot drivers, a screwdriver, a square and a tape measure. For workshop preparation, use a matched Confirmat step bit, stopped blind-hole drills and the hinge jig.'));
     for(const key of applicableJoints(design.counts)){
       const section=el('section',undefined,'print-joint');

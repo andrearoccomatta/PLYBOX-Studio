@@ -8,9 +8,9 @@ require('../renderer.js');
 test('sideboard fittings are counted from actual panel joints and feet',()=>{
   const m=Plybox.build(Plybox.presets.sideboard),{plans,counts,issues}=PlyJoinery.designPlan(m);
   assert.deepEqual(issues,[]);
-  assert.deepEqual(counts,{connector:20,dowel:8,foot:8,insert:8,bolt:8,pin:12,hinge:4,plate:4,hingeScrew:16,latch:2,adapter:2,packer:2,adapterScrew:4,restraint:1});
+  assert.deepEqual(counts,{connector:24,dowel:8,foot:8,insert:8,bolt:8,pin:12,hinge:4,plate:4,hingeScrew:16,latch:2,adapter:2,packer:2,adapterScrew:4,restraint:1});
   const {holes}=plans.get(m.kits[0]);
-  for(const [type,n] of [['pilot',20],['connector',20],['dowelTop',8],['dowelPost',8],['pin',12],['insert',8],['cup',4],['plate',4],['adapter',2],['strike',2]])
+  for(const [type,n] of [['pilot',24],['connector',24],['dowelTop',8],['dowelPost',8],['pin',12],['insert',8],['cup',4],['plate',4],['adapter',2],['strike',2]])
     assert.equal(holes.filter(h=>h.type===type).length,n);
   assert.ok(holes.filter(h=>h.panel.startsWith('front')).every(h=>h.face==='zn'));
 });
@@ -48,7 +48,7 @@ test('the reference sideboard back fits the plywood with grain along its long ed
   assert.equal(layout.batches.reduce((n,b)=>n+b.sheets.reduce((sum,s)=>sum+s.cuts.length,0),0),layout.panels);
 });
 
-test('preview keeps one centred top fixing per upright across all three size ranges',()=>{
+test('top and base share front-to-back fixing stations on every upright across the size ranges',()=>{
   const sizes=[100,249,250,299,300,600,601,750,751,1800,1801,2400];
   for(const patch of [...['w','h','d'].flatMap(axis=>sizes.map(v=>({[axis]:v}))),
     {w:100,h:100,d:100,t:30,back:false},{w:2400,h:2400,d:2400,t:12,ny:2}]){
@@ -57,14 +57,25 @@ test('preview keeps one centred top fixing per upright across all three size ran
     const posts=kit.pieces.filter(p=>p.label==='Side'||p.label==='Divider');
     const top=kit.pieces.find(p=>p.panel==='top'),back=kit.pieces.find(p=>p.panel==='back');
     const topHeads=fittings.filter(f=>f.style==='connector'&&f.owner==='top');
-    assert.equal(topHeads.length,posts.length);
+    const baseHeads=fittings.filter(f=>f.style==='connector'&&f.owner==='base');
+    assert.deepEqual(topHeads.map(f=>[f.offset[0],f.offset[2]]),baseHeads.map(f=>[f.offset[0],f.offset[2]]));
     for(const post of posts){
-      const head=topHeads.find(f=>Math.abs(top.x+f.offset[0]-post.x)<.001);
-      assert.ok(head&&head.axis===1&&head.sign===1);
-      assert.ok(Math.abs(top.z+head.offset[2]-post.z)<post.sz/2);
+      const heads=topHeads.filter(f=>Math.abs(top.x+f.offset[0]-post.x)<.001);
+      const zs=heads.map(f=>top.z+f.offset[2]).sort((a,b)=>a-b);
+      const margin=Math.min(64,post.sz/3);
+      assert.equal(zs.length,1+Math.max(1,Math.ceil((post.sz-2*margin)/320)));
+      assert.ok(Math.abs(zs[0]-(post.z-post.sz/2+margin))<.001);
+      assert.ok(Math.abs(zs.at(-1)-(post.z+post.sz/2-margin))<.001);
+      const pilots=holes.filter(h=>h.type==='pilot'&&h.panel===post.panel&&h.mate==='top');
+      assert.equal(pilots.length,zs.length);
+      for(const head of heads){
+        assert.ok(head.axis===1&&head.sign===1);
+        assert.ok(pilots.some(h=>h.face==='yp'&&Math.abs(post.z+h.offset[2]-top.z-head.offset[2])<.001));
+      }
       const sockets=holes.filter(h=>h.panel==='top'&&h.mate===post.panel&&h.type==='dowelTop');
       const seats=holes.filter(h=>h.panel===post.panel&&h.type==='dowelPost');
       assert.equal(sockets.length,2);assert.equal(seats.length,2);
+      for(const socket of sockets)assert.ok(zs.every(z=>Math.abs(z-top.z-socket.offset[2])>9.1));
       sockets.forEach((op,i)=>assert.ok(Math.abs((top.z+top.sz/2-op.v)-(post.z+post.sz/2-seats[i].v))<.001));
       if(back)assert.equal(back.z+back.sz/2,post.z-post.sz/2);
     }

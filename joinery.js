@@ -18,7 +18,7 @@ globalThis.PlyJoinery = (() => {
   };
   const notes = {
     dowelTop:'Ø8 × 11 mm blind from the underside of the top. Use a depth stop to preserve the finished upper face.',
-    dowelPost:'Ø8 × 20 mm blind down the centre of the upright edge. Seat a 30 mm dowel to leave 10 mm projecting. Dry-fit the top over the pair before tightening its connector.',
+    dowelPost:'Ø8 × 20 mm blind down the centre of the upright edge. Seat a 30 mm dowel to leave 10 mm projecting. Dry-fit the top over the pair before tightening the top screws.',
     connector:'Ø7 through and countersink to the head. Clamp the mating panels square and use the matched 5/7 mm Confirmat step drill.',
     pilot:'Ø5 centred in the mating edge. Allow 32 mm screw penetration beyond the 18 mm outer panel. Set the depth stop on an offcut for your connector.',
     pin:'Ø5 × 8 mm blind. Fit the stopped round pin from the bay side. Its 4.8 mm bearing sits just below the shelf.',
@@ -76,17 +76,20 @@ globalThis.PlyJoinery = (() => {
     const uprights=pieces.filter(p=>p.label==='Side'||p.label==='Divider').sort((a,b)=>a.x-b.x);
     for(const post of uprights){
       const rear=post.z-post.sz/2, front=post.z+post.sz/2;
-      // One visible clamp per upright; its two concealed dowels locate the top.
-      connect(top,post,'yp',[post.x,top.y+t/2,front-.6*post.sz]);
-      const inset=Math.min(48,post.sz*.22);
+      const screwDepths=stations(rear,front,64,320);
+      for(const z of screwDepths){
+        connect(top,post,'yp',[post.x,top.y+t/2,z]);
+        connect(base,post,'yn',[post.x,base.y-t/2,z]);
+      }
+      // Preserve the 48 mm dowel inset on standard parts and separate the bores on shallow previews.
+      const endMargin=screwDepths[0]-rear;
+      const inset=Math.min(48,Math.max(endMargin/2,endMargin-16));
       for(const z of [rear+inset,front-inset]){
         const at=[post.x,top.y-t/2,z];
         mark(top,'yn',at,'dowelTop',post.panel);
         mark(post,'yp',at,'dowelPost',top.panel);
         fitting(post,at,1,1,'dowel');count('dowel');
       }
-      for(const z of stations(rear,front,64,320))
-        connect(base,post,'yn',[post.x,base.y-t/2,z]);
       if(back)for(const y of stations(post.y-post.sy/2,post.y+post.sy/2,64,320))
         connect(back,post,'zn',[post.x,y,back.z-t/2]);
     }
