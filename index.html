@@ -5,14 +5,16 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f8f7f3">
   <title>PLYBOX — Furniture Studio</title>
-  <link rel="stylesheet" href="styles.css?v=6">
-  <script defer src="model.js?v=8"></script>
-  <script defer src="scene.js?v=5"></script>
+  <link rel="stylesheet" href="styles.css?v=9">
+  <script defer src="model.js?v=9"></script>
+  <script defer src="joinery.js?v=9"></script>
+  <script defer src="scene.js?v=9"></script>
   <link rel="preload" as="image" href="plywood-face-1k.webp">
-  <script defer src="renderer.js?v=5"></script>
+  <script defer src="renderer.js?v=9"></script>
   <script defer src="drawing.js?v=5"></script>
-  <script defer src="kit.js?v=5"></script>
-  <script defer src="main.js?v=8"></script>
+  <script defer src="workshop.js?v=9"></script>
+  <script defer src="kit.js?v=9"></script>
+  <script defer src="main.js?v=9"></script>
 </head>
 <body>
   <header class="topbar">
@@ -51,7 +53,8 @@
       <div class="view-tools">
         <div class="view-select"><button id="view-3d" aria-pressed="true"><i
               data-icon="cube"></i>3D</button><button id="view-front"
-            aria-pressed="false">Front</button><button id="view-side" aria-pressed="false">Side</button></div>
+            aria-pressed="false">Front</button><button id="view-side" aria-pressed="false">Side</button><button
+            id="view-underside" aria-pressed="false" title="Inspect lower faces and feet">Underside</button></div>
         <div class="camera-tools"><button id="zoom-out" aria-label="Zoom out">−</button><button id="fit"
             title="Fit model" aria-label="Fit model"><i data-icon="fit"></i></button><button id="zoom-in"
             aria-label="Zoom in">+</button><span></span><button id="dimensions" title="Show dimensions"
@@ -90,6 +93,7 @@
             <label id="module-row" class="row">Module<select id="surface-module"></select></label>
             <label class="row">Panel<select id="surface-panel"></select></label>
             <label class="row">Face<select id="surface-face"></select></label>
+            <button class="quiet bordered" id="isolate-face" aria-pressed="false">Inspect this face</button>
           </div>
           <div id="swatches" role="group" aria-label="Finishes"></div>
           <p id="front-scope-help" class="kit-caption">Applies to both broad faces of every panel. Cut edges show the plywood layers.</p>
@@ -122,6 +126,7 @@
             </select></label>
           <label class="row">Back panel<input class="switch" type="checkbox" id="back"></label><label
             class="row">Internal shelving<input class="switch" type="checkbox" id="shelves"></label>
+          <button class="quiet bordered construction-detail" id="construction-detail">Joints and fixings ↗</button>
         </section>
         <section>
           <div class="section-title">
@@ -135,8 +140,7 @@
           specification <span>↗</span></button></div>
     </aside>
     <section class="readout" aria-label="Overall design dimensions">
-      <div class="readout-title"><i data-icon="ruler"></i><strong>Overall size</strong><small>Including
-          spacers</small></div>
+      <div class="readout-title"><i data-icon="ruler"></i><strong>Cabinet size</strong><small>With feet, excluding pulls</small></div>
       <div><small>Width</small><b id="total-w"></b></div>
       <div><small>Height</small><b id="total-h"></b></div>
       <div><small>Depth</small><b id="total-d"></b></div>

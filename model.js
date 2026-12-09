@@ -113,6 +113,9 @@ globalThis.Plybox = (() => {
     return p;
   }
 
+  function faceGrain(piece) {
+    return piece.grain===1 || (piece.panel==='back' && piece.sx>piece.sy) ? 0 : 1;
+  }
   function partSize(piece) {
     const {
       sx,
@@ -120,7 +123,8 @@ globalThis.Plybox = (() => {
       sz,
       grain
     } = piece;
-    const size = grain === 1 ? [sx, sz, sy] : grain === 0 ? [sy, sz, sx] : [sy, sx, sz];
+    const size = grain === 1 ? [sx, sz, sy] : grain === 0 ? [sy, sz, sx] :
+      faceGrain(piece)===0 ? [sx,sy,sz] : [sy,sx,sz];
     return size.map(value => Math.round(value * 10) / 10);
   }
 
@@ -194,14 +198,15 @@ globalThis.Plybox = (() => {
       if (c > 0) add('Divider', 'divider'+c, x - bayWidth / 2 - t / 2, h / 2, (d + rear) / 2, t, inner, d - rear);
       const sd = d - rear - (p.front === 'open' && !bay.closed ? 0 : t + 10);
       for (let level = 1; level <= bay.shelves; level++)
-        add('Shelf', 'shelf'+c+'-'+level, x, t + level * inner / (bay.shelves + 1), rear + sd / 2, bayWidth, t, sd);
+        add('Shelf', 'shelf'+c+'-'+level, x, t + level * inner / (bay.shelves + 1), rear + sd / 2, bayWidth - 3, t, sd);
       if (bay.closed) add('Front', 'front'+c, x, h / 2, d - t / 2 - 5, bayWidth - 6, inner - 6, t, bay.finish);
     }
-    const depthFeet = Math.max(2, Math.floor(d / 500) + 2);
+    const depthFeet = d<=600 ? 2 : Math.floor(d/500)+2;
+    const insetX=Math.min(40,w/4), insetZ=Math.min(40,d/4);
     for (let c = 0; c <= bays.length; c++)
       for (let j = 0; j < depthFeet; j++)
-        add('Spacer', null, 40 + (w - 80) * c / bays.length, -10, 40 + (d - 80) * j / (depthFeet - 1), 30, 20,
-          30, 'hardware', true);
+        add('Foot', null, c===0 ? insetX : c===bays.length ? w-insetX : t/2+c*(bayWidth+t), -10,
+          insetZ + (d - 2*insetZ) * j / (depthFeet - 1), 38, 20, 38, 'hardware', true);
     return pieces;
   }
 
@@ -333,6 +338,7 @@ globalThis.Plybox = (() => {
     presets,
     bounds,
     partSize,
+    faceGrain,
     directions,broadFaces,faceNames,defaultFinish,faceFinish,panelName,finishSpec,
     normalise,
     build,

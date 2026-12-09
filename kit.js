@@ -49,8 +49,10 @@ globalThis.PlyKit = (() => {
     return el;
   }
 
-  function show(body, model, selectedId) {
+  function show(body, model, selectedId, download, initial='stock', designName='PLYBOX') {
     const plan = pack(model);
+    const construction=PlyJoinery.designPlan(model);
+    const unitPrices=Object.fromEntries(Object.entries(PlyJoinery.supplies).map(([k,v])=>[k,v[1]]));
     const sheets = plan.batches.flatMap(batch => batch.sheets.map(sheet => ({batch,sheet})));
     const el = element;
     const stats = el('div',undefined,'kit-stats');
@@ -77,11 +79,24 @@ globalThis.PlyKit = (() => {
       nav.append(b); return b;
     }
     const stockTab = navigate('Sheet layout', stock);
+    const hardwareTab=navigate('Joints & hardware',()=>{
+      const complete=!plan.oversize.length&&plan.batches.every(b=>prices.has(b));
+      const sheetTotal=complete?plan.batches.reduce((sum,b)=>sum+b.sheets.length*prices.get(b),0):null;
+      PlyWorkshop.hardware(content,construction,unitPrices,sheetTotal,download,
+        ()=>PlyWorkshop.printPack(content,model,construction,designName,unitPrices));
+    });
+    navigate('Drilling map',()=>PlyWorkshop.drilling(content,model,construction,selectedId,download));
     navigate('Build sequence', sequence);
-    stockTab.click();
+    (initial==='hardware'?hardwareTab:stockTab).click();
 
     function stock() {
       content.append(el('p','2440 × 1220 mm stock · 10 mm edge trim · 3.2 mm saw kerf. Grain runs along the sheet.','kit-caption'));
+      if(plan.batches.length>1 && !plan.oversize.length){
+        const raw=pack({...model,schedule:model.schedule.map(row=>({...row,spec:{...row.spec,stock:['birch']}}))});
+        const rawSheets=raw.batches.reduce((sum,b)=>sum+b.sheets.length,0);
+        if(rawSheets<sheets.length)content.append(el('p','Buying unfinished plywood and applying the colours after cutting uses '+
+          rawSheets+' sheet'+(rawSheets===1?'':'s')+' in this layout. Buying prefinished stock uses '+sheets.length+'. Allow separately for the finish and the work.','kit-caption'));
+      }
       if (plan.oversize.length) content.append(el('p','Too large for this stock with the selected grain direction: ' +
         plan.oversize.map(p => p.qty+' × '+p.label+' ('+p.size.slice(0,2).join(' × ')+' mm)').join(', ')+'.','kit-warning'));
       if (sheets.length) {
@@ -141,22 +156,38 @@ globalThis.PlyKit = (() => {
 
     function sequence() {
       const module=model.modulesList.find(m=>m.id===selectedId)||model.modulesList[0];
+      if(model.modules>1){
+        const label=el('label','Build module','row'), select=el('select');
+        model.modulesList.forEach((m,i)=>select.add(new Option('Module '+(i+1),m.id)));
+        select.value=module.id;
+        select.onchange=()=>{selectedId=select.value;stage=0;content.replaceChildren();sequence();};
+        label.append(select);content.append(label);
+      }
       const pieces=module.kit.pieces;
       const stages=[
-        ['Lay out the base',p=>p.label==='Spacer'||(p.label==='Top / base' && p.y < model.unit[1]/2+20)],
+        ['Lay out the base',p=>p.round||(p.label==='Top / base' && p.y < model.unit[1]/2+20)],
         ['Position the uprights',p=>p.label==='Side'||p.label==='Divider'],
         ['Position the back',p=>p.label==='Back'],
         ['Close the frame',p=>p.label==='Top / base' && p.y > model.unit[1]/2+20],
         ['Add the shelves',p=>p.label==='Shelf'],
         ['Position the fronts',p=>p.label==='Front']
       ].map(([name,match])=>({name,parts:pieces.filter(match)})).filter(s=>s.parts.length);
-      content.append(el('p','Prototype sequence for module '+(1+model.modulesList.indexOf(module))+
-        '. Fixings, tool access and stability still need a physical trial.','kit-caption'));
+      const detailed=construction.issues.length===0;
+      const tasks={
+        'Lay out the base':'Have the workshop cut, label and predrill each part from the panel maps. Trial a connector and a foot insert in an offcut. Lay the base upside down on padding, seat the inserts, then screw the feet on through their recessed centres.',
+        'Position the uprights':'Turn the assembly onto its back edge on padding so you can reach the base screws. Align each upright with its marked holes. Start the Confirmats with a 4 mm hex key and leave them lightly snug.',
+        'Position the back':'Slip the full back between the sides. Start the side-to-back and base-to-back connectors. Support the loose frame during this step.',
+        'Close the frame':'Seat the top on the uprights and back. Start every connector, compare the two front diagonals, then tighten evenly by hand. Stand the cabinet on its feet and check for rocking.',
+        'Add the shelves':'Push four stopped pins into the marked faces for each shelf. Slide the shelf in and check all four bearings make contact.',
+        'Position the fronts':'Fit the cups and plates with the matched Blum jig, clip on the left-hung doors, attach the knobs and adjust the reveals. Open each door fully and check shelf and hinge clearance.'
+      };
+      content.append(el('p',detailed?'Workshop prototype · predrilled 18 mm plywood. Use the Drilling map for hole positions.':'Layout preview · '+construction.issues.join(' '),'kit-caption'));
       const ctxCanvas=el('canvas');ctxCanvas.className='build-diagram';ctxCanvas.width=1200;ctxCanvas.height=600;ctxCanvas.setAttribute('role','img');
-      const title=el('h3'), parts=el('p',undefined,'kit-caption'), controls=el('div',undefined,'kit-page'), progress=el('strong');
+      const title=el('h3'), parts=el('p',undefined,'kit-caption'),instruction=el('p',undefined,'kit-instruction'),
+        controls=el('div',undefined,'kit-page'), progress=el('strong');
       progress.setAttribute('aria-live','polite');
       const prev=control('Previous',()=>{stage--;refresh();}),next=control('Next',()=>{stage++;refresh();});
-      controls.append(prev,progress,next);content.append(controls,ctxCanvas,title,parts);
+      controls.append(prev,progress,next);content.append(controls,ctxCanvas,title,parts,instruction);
       function refresh(){
         const current=stages[stage],ctx=ctxCanvas.getContext('2d'),active=new Set(current.parts);
         const visible=stages.slice(0,stage+1).flatMap(s=>s.parts);
@@ -171,6 +202,7 @@ globalThis.PlyKit = (() => {
         title.textContent=current.name;
         const tally=new Map(); for(const p of current.parts)tally.set(p.label,(tally.get(p.label)||0)+1);
         parts.textContent=[...tally].map(([name,n])=>n+' × '+name).join(' · ');
+        instruction.textContent=detailed?tasks[current.name]+(stage===stages.length-1?' Secure the cabinet using a restraint and fixings matched to the wall before loading.':''):'';
         ctxCanvas.setAttribute('aria-label',current.name+'. Highlighted parts: '+parts.textContent);
         prev.disabled=stage===0;next.disabled=stage===stages.length-1;
       }

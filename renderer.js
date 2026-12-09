@@ -30,6 +30,37 @@ globalThis.PlyView = (() => {
         uv
       });
     }
+    function hardwareFace(points,normal,colour) {
+      face(points,normal,colour,0,points.map(()=>[0,0]));
+    }
+    const metal=[.52,.53,.50], socket=[.17,.18,.17];
+    function circle(centre,axis,radius,n=12) {
+      return Array.from({length:n},(_,i)=>{
+        const a=i*2*Math.PI/n, p=centre.slice();
+        p[(axis+1)%3]+=radius*Math.cos(a);p[(axis+2)%3]+=radius*Math.sin(a);
+        return p;
+      });
+    }
+    function stud(origin,axis,sign,radius,length,colour,socketRadius=0) {
+      const end=origin.slice(),normal=[0,0,0];end[axis]+=length*sign;normal[axis]=sign;
+      const a=circle(origin,axis,radius),b=circle(end,axis,radius);
+      for(let i=0;i<a.length;i++){
+        const j=(i+1)%a.length,n=a[i].map((v,k)=>(v+a[j][k]-2*origin[k])/(2*radius));
+        hardwareFace([a[i],a[j],b[j],b[i]],n,colour);
+      }
+      hardwareFace(b,normal,colour);
+      if(socketRadius){
+        end[axis]+=.12*sign;
+        hardwareFace(circle(end,axis,socketRadius,6),normal,socket);
+      }
+    }
+    function metalBlock(centre,size){
+      for(const [axis,sign,indices] of faces){
+        const normal=[0,0,0];normal[axis]=sign;
+        const points=indices.map(index=>centre.map((v,i)=>v+(index&(1<<i)?1:-1)*size[i]/2));
+        hardwareFace(points,normal,metal);
+      }
+    }
     for (const p of model.pieces) {
       const {
         x,
@@ -60,12 +91,22 @@ globalThis.PlyView = (() => {
           ]);
         }
         face(top, [0, 1, 0], palette.hardware, 0, top.map(v => [v[0] - x, v[2] - z]));
+        // The annular sole sits below its recessed fixing.
+        const inner=ring.map(([px,py,pz])=>[x+(px-x)*15/sx,py,z+(pz-z)*15/sz]);
+        const seat=inner.map(([px,py,pz])=>[px,py+7,pz]);
+        for(let i=0;i<ring.length;i++){
+          const j=(i+1)%ring.length,angle=(i+.5)*Math.PI/5;
+          hardwareFace([ring[i],ring[j],inner[j],inner[i]],[0,-1,0],palette.hardware);
+          hardwareFace([inner[i],inner[j],seat[j],seat[i]],[-Math.cos(angle),0,-Math.sin(angle)],socket);
+        }
+        hardwareFace(seat,[0,-1,0],socket);
+        stud([x,y-sy/2+7,z],1,-1,5.2,2.4,metal,2);
         continue;
       }
       const centre = [x, y, z],
         size = [sx, sy, sz],
         bevel = Math.min(1.25, Math.min(...size) / 6);
-      const grainAxis = p.grain === 1 ? 0 : 1;
+      const grainAxis = Plybox.faceGrain(p);
       const phase = p.grainOffset ?? grainOffset(p);
 
       function point(index, locked) {
@@ -106,6 +147,27 @@ globalThis.PlyView = (() => {
         surface([point(i, [0]), point(i, [1]), point(i, [2])], n, (p.grain + 1) % 3);
       }
     }
+    if(model.fittings?.length){
+      const owners=new Map(model.pieces.filter(p=>p.panel).map(p=>[p.panel,p]));
+      for(const fit of model.fittings){
+        const p=owners.get(fit.owner);
+        if(!p)continue;
+        const pos=fit.offset.map((v,i)=>v+[p.x,p.y,p.z][i]);
+        if(fit.style==='pin')stud(pos,fit.axis,fit.sign,2.4,7.5,metal);
+        if(fit.style==='connector')stud(pos,fit.axis,fit.sign,5,.2,metal,2);
+        if(fit.style==='hinge'){
+          const [x,y,z]=pos;
+          stud(pos,2,-1,18,2,metal);
+          metalBlock([x-9,y,z-5],[24,13,7]);
+          metalBlock([x-17,y,z-23],[9,13,36]);
+        }
+        if(fit.style==='plate')metalBlock([pos[0]+2,pos[1],pos[2]],[4,46,16]);
+        if(fit.style==='knob'){
+          stud(pos,2,1,4.5,13,palette.hardware);
+          stud([pos[0],pos[1],pos[2]+13],2,1,10,5,palette.hardware);
+        }
+      }
+    }
     return polys;
   }
 
@@ -119,7 +181,7 @@ globalThis.PlyView = (() => {
       up = [-s * v, u, -c * v],
       eye = [s * u, v, c * u];
     const span = Math.abs(c) * m.width + Math.abs(s) * m.depth;
-    const rise = v * (Math.abs(s) * m.width + Math.abs(c) * m.depth) + u * m.height;
+    const rise = Math.abs(v) * (Math.abs(s) * m.width + Math.abs(c) * m.depth) + u * m.height;
     const scale = Math.min(w * .80 / Math.max(1, span), h * .69 / Math.max(1, rise)) * zoom;
     const project = ([x, y, z]) => [w / 2 + (x * c - z * s) * scale, h * .50 - (-x * s * v + (y - m
       .height / 2) * u - z * c * v) * scale];
@@ -462,7 +524,7 @@ globalThis.PlyView = (() => {
       };
       picture.src = filename;
     }
-    let model, source, batches, selected = null, surface = null,
+    let model, source, construction, batches, isolated=false, selected = null, surface = null,
       scene = 'studio',
       amount = .6;
     const pose = {
@@ -495,7 +557,7 @@ globalThis.PlyView = (() => {
         return ctx;
       }
       const bg = context(background);
-      if (scene !== 'assembly') StudioScene.ground(bg, model, f, scene === 'room');
+      if (!isolated && scene !== 'assembly' && f.eye[1]>=0) StudioScene.ground(bg, model, f, scene === 'room');
       if (engine) engine.draw(f, w, h, {
         ...model,
         kits: batches.map(b => b.kit)
@@ -516,7 +578,7 @@ globalThis.PlyView = (() => {
       const info = context(overlay);
       if (surface) StudioScene.surfaceMarker(info,model,f,surface);
       else if (scene !== 'assembly') StudioScene.outline(info, model, f, selected);
-      if (dimensions && scene !== 'assembly') {
+      if (!isolated && dimensions && scene !== 'assembly') {
         const {
           width: W,
           height: H,
@@ -556,6 +618,16 @@ globalThis.PlyView = (() => {
     function rebuild() {
       if (!source) return;
       model = scene === 'assembly' ? StudioScene.exploded(source, surface?.id ?? selected?.id, amount) : source;
+      if(isolated && surface){
+        const mod=source.modulesList.find(m=>m.id===surface.id);
+        const p=mod?.kit.pieces.find(p=>p.panel===surface.panel);
+        if(p){
+          const pieces=[{...p,x:0,y:p.sy/2,z:0,grainOffset:grainOffset(p)}],instances=[[0,0,0]];
+          const kit={pieces,instances,index:0};
+          model={...source,pieces,instances,kits:[kit],modulesList:[{...mod,kit,offset:instances[0]}],
+            width:p.sx,height:p.sy,depth:p.sz};
+        }
+      }
       const kits = [...model.kits];
       if (scene === 'room' && model.unit[0] >= 245 && model.unit[2] >= 170) {
         const off = [model.width / 2 - model.unit[0] / 2, model.height, model.depth / 2 - model.unit[2] /
@@ -588,7 +660,9 @@ globalThis.PlyView = (() => {
       }
       let total = 0;
       batches = kits.map(kit => {
-        const polys = mesh(kit),
+        const original=scene==='assembly'?source.modulesList.find(m=>m.id===model.modulesList[0].id).kit:kit;
+        const fittings=construction.issues.length?[]:construction.plans.get(original)?.fittings;
+        const polys = mesh({...kit,fittings}),
           count = polys.reduce((n, p) => n + (p.points.length - 2) * 3, 0);
         const batch = {
           kit: {
@@ -608,6 +682,7 @@ globalThis.PlyView = (() => {
       draw,
       setModel(m) {
         source = m;
+        construction=PlyJoinery.designPlan(m);
         rebuild();
       },
       setSelection(value) {
@@ -616,9 +691,11 @@ globalThis.PlyView = (() => {
       },
       setSurface(value) {
         const moduleChanged=surface?.id!==value?.id;
+        const panelChanged=surface?.panel!==value?.panel;
         surface=value;
-        if (scene==='assembly' && moduleChanged) rebuild();
+        if ((scene==='assembly' && moduleChanged)||(isolated&&(moduleChanged||panelChanged))) rebuild();
       },
+      isolate(value){isolated=value;rebuild();},
       setScene(mode, spread) {
         scene = mode;
         amount = spread;

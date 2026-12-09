@@ -66,6 +66,7 @@
     redo = [];
   let viewMode = '3d';
   let surfaceSelection = null;
+  let cabinetPose=null, inspectedFace='';
   const view = PlyView.create($('furniture'), $('shadow'), $('guides'), draw),
     pose = view.pose;
 
@@ -127,11 +128,16 @@
   }
 
   function camera(mode) {
+    if (mode === 'underside' && sceneMode === 'room') {
+      sceneMode = 'studio';
+      sceneUI();
+    }
     viewMode = mode;
     if (mode === '3d') Object.assign(pose, {
       yaw: .49,
       pitch: .26
     });
+    else if (mode === 'underside') Object.assign(pose, {yaw:.28,pitch:-.74});
     else Object.assign(pose, {
       yaw: mode === 'front' ? 0 : Math.PI / 2,
       pitch: 0
@@ -142,11 +148,13 @@
   }
 
   function cameraUI() {
-    ['3d', 'front', 'side'].forEach(k => $('view-' + k).setAttribute('aria-pressed', String(k ===
+    ['3d', 'front', 'side', 'underside'].forEach(k => $('view-' + k).setAttribute('aria-pressed', String(k ===
       viewMode)));
     $('view-name').textContent = {
       front: 'Front elevation',
       side: 'Side elevation',
+      underside: 'Underside',
+      detail: 'Isolated panel',
       '3d': 'Axonometric view'
     } [viewMode];
     $('dimensions').setAttribute('aria-pressed', String(showDims));
@@ -256,6 +264,7 @@
   }
 
   function pickSurface(selection,focus=false) {
+    if(!selection)endIsolation();
     surfaceSelection=selection;
     if(selection && selected)selectBay(null);
     finishUI();draw();
@@ -264,6 +273,26 @@
   function defaultFace(p) {
     return p.panel==='left' ? 'xn' : 'xyz'[p.grain]+'p';
   }
+  function endIsolation(){
+    if(!cabinetPose)return;
+    Object.assign(pose,cabinetPose.pose);viewMode=cabinetPose.mode;
+    cabinetPose=null;inspectedFace='';view.isolate(false);cameraUI();
+  }
+  function orientInspection(key,face){
+    if(!cabinetPose||key===inspectedFace)return;
+    inspectedFace=key;
+    const angles={yp:[.16,1.18],yn:[.16,-1.18],xp:[1.32,.12],xn:[-1.32,.12],zp:[.14,.12],zn:[Math.PI-.14,.12]};
+    [pose.yaw,pose.pitch]=angles[face];pose.zoom=1;viewMode='detail';cameraUI();
+  }
+  $('isolate-face').onclick=()=>{
+    if(cabinetPose)endIsolation();
+    else{
+      if(sceneMode!=='studio'){sceneMode='studio';sceneUI();}
+      cabinetPose={pose:{...pose},mode:viewMode};
+      view.isolate(true);
+    }
+    finishUI();draw();
+  };
   function pickPanelFace(hit) {
     if (!hit?.part?.panel) return;
     if (!Plybox.broadFaces(hit.part.grain).includes(hit.face)) {
@@ -292,6 +321,8 @@
   }
   function finishUI() {
     const active=Boolean(surfaceSelection);
+    $('isolate-face').textContent=cabinetPose?'Show whole cabinet':'Inspect this face';
+    $('isolate-face').setAttribute('aria-pressed',String(Boolean(cabinetPose)));
     $('surface-controls').hidden=!active;
     $('restore-face').hidden=!active;
     $('front-scope-help').hidden=active;
@@ -321,7 +352,9 @@
       current=finishesHere.every(v=>v===finishesHere[0])?finishesHere[0]:null;
       label=current?finishes[current][0]:'Mixed finishes';
       $('restore-face').disabled=!keys.some(k=>Object.hasOwn(part.faces||{},k));
-      view.setSurface({...s,face:s.face==='both'?defaultFace(part):s.face});
+      const shown=s.face==='both'?defaultFace(part):s.face;
+      view.setSurface({...s,face:shown});
+      orientInspection(s.id+'.'+s.panel+'.'+shown,shown);
     }else{
       const colours=panelFinishes();
       current=colours.length===1?colours[0]:null;
@@ -499,7 +532,7 @@
     update(presets.sideboard);
     camera('3d');
   };
-  for (const mode of ['3d', 'front', 'side']) $('view-' + mode).onclick = () => camera(mode);
+  for (const mode of ['3d', 'front', 'side', 'underside']) $('view-' + mode).onclick = () => camera(mode);
 
   function zoomBy(factor) {
     pose.zoom = Math.max(.45, Math.min(3, pose.zoom * factor));
@@ -522,13 +555,14 @@
   function orbit(dx, dy) {
     pose.yaw -= dx * .009;
     if (sceneMode === 'room') pose.yaw = Math.max(-1.12, Math.min(1.12, pose.yaw));
-    pose.pitch = Math.min(1.38, Math.max(.015, pose.pitch + dy * .008));
+    pose.pitch = Math.min(1.55, Math.max(sceneMode === 'room' ? .015 : -1.55, pose.pitch + dy * .008));
     viewMode = '3d';
     cameraUI();
     draw();
   }
 
   function sceneUI() {
+    endIsolation();
     area.dataset.scene=sceneMode;
     $('scene-mode').value=sceneMode;
     for(const button of document.querySelectorAll('[data-mode]'))
@@ -765,7 +799,9 @@
     }
   }
   $('library').onclick = showLibrary;
-  $('kit').onclick = () => PlyKit.show(dialog('Explore your kit'), model, selected?.id);
+  const openKit=initial=>PlyKit.show(dialog('Explore your kit'), model, surfaceSelection?.id??selected?.id,download,initial,state.name);
+  $('kit').onclick = () => openKit('stock');
+  $('construction-detail').onclick = () => openKit('hardware');
 
   function download(content, type, ext) {
     const url = URL.createObjectURL(new Blob([content], {
@@ -830,7 +866,7 @@
     }
     wrap.append(table);
     body.append(wrap, node('p',
-      'Nominal part sizes. Cutting allowances, joinery and fixings require workshop detailing.',
+      'Cabinet dimensions include feet and exclude projecting pulls. Shelf widths include 3 mm fitting clearance. Open Joints and fixings for hardware and panel drilling maps.',
       'muted spec-note'));
     const actions = node('div', undefined, 'dialog-actions');
     actions.append(button('Download CSV', () => download(csv.map(r => r.join(',')).join('\r\n'),

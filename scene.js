@@ -97,7 +97,7 @@ globalThis.StudioScene = (() => {
           next.x += amount * p.x * .24;
           next.z += amount * d * .18;
           break;
-        case 'Spacer':
+        case 'Foot':
           next.y -= amount * h * .30;
           break;
       }

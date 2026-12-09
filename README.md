@@ -25,6 +25,21 @@ Select a bay on the front of the model to edit its front, finish and shelf count
 
 Room view includes a 100 mm skirting board, floorboards and a pair of A5 books on modules large enough to hold them. Assembly isolates the selected module (the first by default). Move the Explode slider and select a part for its nominal size, material and quantity across the design. Separation is illustrative.
 
+In Studio and Assembly, orbit above or below the model or use **Underside**. From Room, that button moves to Studio so the floor clears the view. To examine a concealed veneer, choose **Individual face**, select the panel and its lower face and choose **Inspect this face**. **Show whole cabinet** restores the previous cabinet camera.
+
+## Low cabinet workshop detail
+
+**Construction → Joints and fixings** opens the illustrated joints, hardware counts and editable GBP allowances. The current prototype covers independent floor-standing, backed, 18 mm plywood cabinets 300–1800 mm wide, 300–750 mm high and 250–600 mm deep. Studio also checks shelf-to-hinge clearance. Other configurations have a layout preview and identify which details need development.
+
+- The top and base fasten into upright and back edges with 7 × 50 mm Confirmats. The full back also screws to both sides.
+- Removable shelves have 1.5 mm fitting clearance each side and four stopped steel pins. The holes are staggered on opposite faces of shared dividers.
+- Each 38 × 20 mm foot screws into an M6 insert from below. Gauge the button-head screw against the actual recessed seat before ordering the full batch.
+- Doors have a 3 mm perimeter reveal, a 5 mm setback and a bolt-through knob. The drilling map gives cup centres for left-hung inset hinges. Plate screw positions are transferred using the mating hinge and jig.
+
+**Drilling map** gives face-relative dimensions and operations for individual panels, with a whole-design CSV for the workshop. **Build sequence** shows the installation order. **Print workshop pack** combines the cut lists, finish pairs, hardware quantities, joint sections and drilling coordinates for the current design. Hardware references are linked in the bill. The sheet planner compares prefinished stock with using one unfinished stock and colouring it after cutting. Wide backs run their face grain along the cabinet width. The allowances exclude labour, shipping and site-specific wall fixings.
+
+Build one sample in the intended plywood before releasing a kit. Check bore depths, joint fit, foot screw engagement, door operation and stability, then establish load limits by physical testing.
+
 ## Starter kit and sheet planning
 
 The Starter cube 400 template uses a 400 mm square carcass, 400 mm deep, in 18 mm stock. The modeled spacers add 20 mm to its overall height. Use Repeat modules to explore multiples. Explore your kit lays the actual panel list out on 2440 × 1220 mm sheets with fixed grain direction, 10 mm perimeter trim and 3.2 mm saw kerf. The first-fit layout is a costing aid. It separates thicknesses and finishes, identifies oversize pieces and accepts supplier prices. Machining, edge finish, hardware, labour and delivery are additional. Build sequence highlights the selected module’s parts in order. Joint details require prototyping before manufacture.
