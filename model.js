@@ -163,13 +163,15 @@ globalThis.Plybox = (() => {
     return {stock,description:desc.join(' · '),key:front+'/'+reverse};
   }
 
+  // The two rod axes sit 5.5 mm apart, within the overall depth of the cabinet.
+  const rearTie=Object.freeze({diameter:4,recess:17,firstAxis:6.5,axisGap:5.5,tail:8.5,lugThickness:2,mountSetback:12});
   function makeKit(p, bays, surfaces) {
     const {
       w,
       h,
       d,
       t
-    } = p, inner = h - 2 * t, braceSpace=p.back?0:8, rear=p.back?t:braceSpace;
+    } = p, inner = h - 2 * t, braceSpace=p.back?0:rearTie.recess, rear=p.back?t:braceSpace;
     const bayWidth = (w - (bays.length + 1) * t) / bays.length;
     const pieces = [];
 
@@ -339,6 +341,7 @@ globalThis.Plybox = (() => {
     presets,
     bounds,
     partSize,
+    rearTie,
     faceGrain,
     directions,broadFaces,faceNames,defaultFinish,faceFinish,panelName,finishSpec,
     normalise,

@@ -118,26 +118,43 @@ test('negative-pitch framing and lower-face picking include the base',()=>{
   const foot=m.pieces.find(p=>p.round);assert.ok(PlyView.mesh({pieces:[foot]}).some(face=>face.normal[1]===-1));
 });
 
-test('open-back kits use two measured rear straps and four pilots per module',()=>{
+test('round ties terminate at the four opening corners with two pilots per shoe',()=>{
   for(const [w,h,d] of [[300,300,250],[1260,480,400],[1800,750,600]]){
     const m=Plybox.build({w,h,d,back:false,nx:2}),design=PlyJoinery.designPlan(m),p=design.plans.get(m.kits[0]);
     assert.deepEqual(design.issues,[]);
-    assert.equal(design.counts.brace,4);assert.equal(design.counts.braceScrew,8);assert.equal(design.counts.spacer,4);
+    assert.equal(design.counts.brace,4);assert.equal(design.counts.braceScrew,16);
+    assert.equal(design.counts.lowShoe,2);assert.equal(design.counts.highShoe,2);
+    assert.equal(design.counts.rodNut,8);assert.equal(design.counts.rodWasher,8);
     const base=m.pieces.find(b=>b.panel==='base');
     const holes=p.holes.filter(h=>h.type==='bracePilot');
-    assert.equal(holes.length,4);
+    assert.equal(holes.length,8);
     const bars=p.fittings.filter(f=>f.style==='brace');
     assert.equal(bars.length,2);assert.equal(bars[0].dy,-bars[1].dy);
+    assert.equal(Plybox.rearTie.diameter,4);
+    assert.equal(bars[1].axisDepth-bars[0].axisDepth-Plybox.rearTie.diameter,1.5);
     for(const bar of bars){
       const a=bar.offset.map((v,i)=>v+[base.x,base.y,base.z][i]),b=[a[0]+bar.dx,a[1]+bar.dy,a[2]];
-      assert.equal(bar.cutLength,15+Math.hypot(b[0]-a[0],b[1]-a[1]));
-      assert.equal(a[2],-d/2+8);
-      for(const end of [a,b])assert.ok(holes.some(h=>{
-        const post=m.pieces.find(s=>s.panel===h.panel);
-        return h.face==='zn'&&h.offset.every((v,i)=>Math.abs(v+[post.x,post.y,post.z][i]-end[i])<.001);
-      }));
+      assert.equal(bar.cutLength,17+Math.hypot(w-36,h-36));
+      assert.equal(a[2],-d/2+17);
+      for(const [ex,ey,ez] of [a,b]){
+        assert.equal(Math.abs(ex),w/2-18);assert.ok(ey===38||ey===h+2);
+        const xs=ex<0?1:-1,ys=ey===38?1:-1;
+        for(const [panel,x,y] of [[xs===1?'left':'right',ex-xs*9,ey+ys*12],[ys===1?'base':'top',ex+xs*12,ey-ys*9]]){
+          const board=m.pieces.find(s=>s.panel===panel);
+          assert.ok(holes.some(h=>h.panel===panel&&h.face==='zn'&&h.offset.every((v,i)=>
+            Math.abs(v+[board.x,board.y,board.z][i]-[x,y,ez][i])<.001)));
+        }
+      }
     }
-    assert.ok(m.pieces.filter(b=>b.panel).every(b=>b.z-b.sz/2>=-d/2+8-.001));
+    const mesh=PlyView.mesh({pieces:[base],fittings:bars,holes:[]}).filter(f=>f.detail);
+    for(const bar of bars){
+      const offsetZ=base.z+bar.offset[2]-bar.axisDepth;
+      const longFaces=mesh.filter(f=>Math.abs(f.points[0][0]-f.points[2][0])>bar.dx*.8&&Math.abs(f.points[0][2]-offsetZ)<2.01);
+      assert.equal(longFaces.length,16);
+      assert.ok(longFaces.every(f=>f.points.every(pt=>pt[2]>=offsetZ-2.001&&pt[2]<=offsetZ+2.001)));
+    }
+    assert.ok(mesh.every(f=>f.points.every(p=>p[2]>=-d/2-.001)));
+    assert.ok(m.pieces.filter(b=>b.panel).every(b=>b.z-b.sz/2>=-d/2+17-.001));
     assert.equal(PlyJoinery.designPlan(Plybox.build({back:true})).counts.brace,undefined);
   }
 });

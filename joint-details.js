@@ -12,8 +12,8 @@ globalThis.PlyJointDetails=(()=>{
       ['Side or divider','Ø5 × 8 mm blind hole'],['Stopped steel pin','Four per shelf'],['Loose shelf','1.5 mm fitting clearance per side']]},
     insert:{view:'Vertical section · underside',states:['Assembled','Separated'],parts:[
       ['Timber insert','M6 × 13 mm, fitted from below'],['Recessed foot','38 mm diameter × 20 mm high'],['M6 foot screw','Check engagement against the actual foot']]},
-    brace:{view:'Rear elevation',states:['First diagonal','Both diagonals'],parts:[
-      ['Inner strip','Flat against the rear edges of the sides'],['Outer strip','2.5 mm spacers at both ends'],['Four end screws','Square the frame before tightening']]}
+    brace:{view:'Rear corner',states:['Corner fixing','Both diagonals'],parts:[
+      ['Round tie rod','Ø4 mm satin stainless steel'],['Corner shoe','Bridges the cap and side, with one screw in each'],['M4 locking nut','A washer bears on the lug. Adjust at the corner']]}
   };
   const path=(d,cls)=>'<path class="'+cls+'" d="'+d+'"/>';
   const rect=(x,y,w,h,cls,rx=0)=>'<rect class="'+cls+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'"/>';
@@ -82,15 +82,26 @@ globalThis.PlyJointDetails=(()=>{
           Array.from({length:4},(_,i)=>path('M159 '+(54+i*4)+'l6 -2','jd-thread')).join(''));
       art+=tag(1,101,18,157,52)+tag(2,236,96+fy,189,83+fy)+tag(3,108,140+by/2,157,92+by);
     }else{
-      const scale=Math.min(208/(brace?.dx??398),110/Math.abs(brace?.dy??270));
-      const w=brace?Math.max(38,brace.dx*scale):184,h=brace?Math.max(24,Math.abs(brace.dy)*scale):98;
-      const a=160-w/2,b=160+w/2,t=90-h/2,d=90+h/2;
-      art=ply(a-5,t-11,w+10,8)+ply(a-5,d+3,w+10,8)+ply(a-5,t-3,9,h+6,true)+ply(b-4,t-3,9,h+6,true)+
-        path('M'+a+' '+d+'L'+b+' '+t,'jd-strap')+
-        path('M'+a+' '+t+'L'+b+' '+d,s?'jd-strap jd-outer':'jd-axis');
-      for(const [x,y] of [[a,d],[b,t],...(s?[[a,t],[b,d]]:[])])art+=circ(x,y,3,'jd-bolt');
-      art+=tag(1,63,151,160-w*.22,90+h*.22)+tag(3,280,29,b,t);
-      if(s)art+=tag(2,246,153,160+w*.23,90+h*.23);
+      const angle=Math.atan2(Math.abs(brace?.dy??444),brace?.dx??1224);
+      if(s){
+        const scale=Math.min(207/(brace?.dx??1224),104/Math.abs(brace?.dy??444));
+        const w=(brace?.dx??1224)*scale,h=Math.abs(brace?.dy??444)*scale;
+        const a=160-w/2,b=160+w/2,t=90-h/2,d=90+h/2;
+        art=ply(a-5,t-5,w+10,5)+ply(a-5,d,w+10,5)+ply(a-5,t,5,h,true)+ply(b,t,5,h,true)+
+          path('M'+a+' '+d+'L'+b+' '+t+'M'+a+' '+t+'L'+b+' '+d,'jd-rod');
+        for(const [x,y] of [[a,d],[b,t],[a,t],[b,d]])art+=circ(x,y,1.8,'jd-bolt');
+        art+=tag(1,120,151,160-w*.19,90+h*.19)+tag(2,268,27,b,t);
+      }else{
+        art=ply(61,30,197,34)+ply(61,64,34,95,true)+
+          path('M73 42h56v12l-22 22-21 15H73z',metal);
+        for(const [x,y] of [[115,48],[80,80]])art+=circ(x,y,5,'jd-bolt')+path('M'+(x-2.5)+' '+y+'h5','jd-line');
+        const ax=95,ay=64;
+        art+='<g transform="translate('+ax+' '+ay+') rotate('+(angle*180/Math.PI)+')">'+
+          rect(-15,-2.3,144,4.6,metal,1)+rect(-2,-9,4,18,'jd-dark',.7)+
+          rect(-4,-8,2,16,'jd-bolt')+path('M-12 -5l2 -2h5v14h-5l-2 -2z',metal)+'</g>'+
+          tag(1,224,137,ax+93*Math.cos(angle),ay+93*Math.sin(angle))+
+          tag(2,147,21,119,45)+tag(3,42,114,ax-8*Math.cos(angle),ay-8*Math.sin(angle));
+      }
     }
     const pattern=(k,angle)=>'<pattern id="'+id+k+'" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate('+angle+')"><rect width="6" height="6" fill="#f2e1c5"/><path d="M0 .5H6M0 4.5H6" stroke="#cfae83" stroke-width=".65"/></pattern>';
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');

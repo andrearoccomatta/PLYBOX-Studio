@@ -31,7 +31,7 @@ globalThis.PlyWorkshop = (() => {
   }
   const details={
     connector:['Frame screws','The top and base use the same screw positions along every side and divider. Fit one near each end, with intermediate screws when the spacing would exceed 320 mm. On a backed cabinet, the rear screws pass through the back into the uprights.'],
-    brace:['Open-back cross-brace','Use two flat steel strips across the rear. Round each end to R7.5, deburr and drill Ø4.5 mm on the strip centreline, 7.5 mm from each end. Clamp the frame square and compare its diagonals. Fit the inner strip against the rear edges of the outer sides, then fit the crossing strip over a 2.5 mm spacer at each end. Keep the strips straight and snug. The crossing stays free.'],
+    brace:['Corner-to-corner tie rods','The kit uses smooth Ø4 mm rods with 16 mm of M4 × 0.7 thread at each end. Slip a matching pair of corner shoes over each rod. Fit a washer and locking nut outside each lug. Clamp the cabinet square and attach each shoe to the rear edges of its two meeting panels. Work between opposite nuts to take up slack while keeping the diagonals equal. Two threads should show beyond each nut. The rods pass clear of each other at the centre.'],
     pin:['Shelf supports','Four stopped steel pins carry each shelf. The shelf is cut 3 mm narrower than the bay, leaving 1.5 mm per side. Neighbouring bays use staggered bores so the blind holes in a shared divider stay apart. Fit the pins before sliding in the shelf.'],
     insert:['Screw-on feet','Install one M6 × 13 mm insert in the underside of the base at each marked centre. Pass an M6 button-head screw up through the steel seat of the foot. Select its length on the actual foot: target 8–10 mm of thread past the seat into the insert, with clearance at the end. The head must sit inside the recess.'],
     cup:['Inset doors','Hang each door on the left using two unsprung Blum 70T3750.TL inset hinges and matching 0 mm plates. Use the rear cup centres and the hinge jig. Set the closed front 5 mm behind the cabinet front with a 3 mm perimeter reveal. Check door weight against the hinge chart and test the swing with the shelves installed.'],
@@ -39,8 +39,12 @@ globalThis.PlyWorkshop = (() => {
   };
   const applicableJoints=counts=>Object.keys(details).filter(k=>counts[k==='cup'?'hinge':k]);
   const bracing=design=>design.plans.values().next().value.fittings.find(f=>f.style==='brace');
-  const stripSize=b=>'15 × 2 × '+fmt(b.cutLength)+' mm · hole centres '+fmt(b.holeSpacing)+' mm apart';
-  const itemName=(id,brace)=>id==='brace'&&brace?supplies[id][0]+' · '+stripSize(brace):supplies[id][0];
+  const rodSize=b=>'Ø4 × '+fmt(b.cutLength)+' mm overall · lug centres '+fmt(b.span)+' mm apart';
+  const itemName=(id,brace)=>id==='brace'&&brace?supplies[id][0]+' · '+rodSize(brace):supplies[id][0];
+  function cornerSpec(b){
+    const angle=fmt(Math.atan2(Math.abs(b.dy),b.dx)*180/Math.PI);
+    return 'Shoe fabrication · The rod runs at '+angle+'° to the horizontal. Set the 2 mm steel lug square to it. Centre its Ø4.5 mm bore on the opening corner, 6.5 mm behind the plywood for one pair and 12 mm for the other. Give each 2 mm base plate two Ø4.5 mm clearance holes, 12 mm from the opening corner along each adjoining panel and centred on its thickness. Supply the shoes and threaded rods ready to fit.';
+  }
   function topFixingPlan(design){
     const [kit,plan]=design.plans.entries().next().value;
     const top=kit.pieces.find(p=>p.panel==='top');
@@ -75,8 +79,11 @@ globalThis.PlyWorkshop = (() => {
     const detail=el('div'), choices=custom?Object.keys(details).filter(k=>k!=='brace'||brace):applicableJoints(counts);
     function show(key) {
       detail.replaceChildren(PlyJointDetails.create(key,{brace}));
-      if(key==='brace'&&brace)detail.append(el('p','Two strips per module · '+stripSize(brace),'kit-instruction'));
+      if(key==='brace'&&brace)detail.append(el('p','Two rods per module · '+rodSize(brace),'kit-instruction'));
       detail.append(el('p',details[key][1],'kit-caption'));
+      if(key==='brace'&&brace){
+        const shop=el('details',undefined,'jd-plan');shop.append(el('summary','Corner shoe fabrication'),el('p',cornerSpec(brace)));detail.append(shop);
+      }
       if(key==='connector'){
         const plan=el('details',undefined,'jd-plan');plan.append(el('summary','Top and base screw layout'),topFixingPlan(design));detail.append(plan);
       }
@@ -95,7 +102,7 @@ globalThis.PlyWorkshop = (() => {
     for(const [id,[name,,url]] of Object.entries(supplies)){
       if(!counts[id])continue;
       const row=t.tBodies[0].insertRow(),cell=row.insertCell();
-      if(url){const a=el('a',name);a.href=url;a.target='_blank';a.rel='noopener';cell.append(a);}else cell.textContent=itemName(id,brace);
+      if(url){const a=el('a',itemName(id,brace));a.href=url;a.target='_blank';a.rel='noopener';cell.append(a);}else cell.textContent=itemName(id,brace);
       row.insertCell().textContent=counts[id];const price=el('input');
       Object.assign(price,{type:'number',min:0,step:'.01',value:prices[id]??''});
       price.setAttribute('aria-label',name+' unit price in pounds');
@@ -134,8 +141,8 @@ globalThis.PlyWorkshop = (() => {
   function drilling(root,model,design,selectedId,download) {
     const custom=blocked(root,design.issues),brace=bracing(design);
     if(custom&&!brace)return;
-    if(custom)root.append(el('h3','Rear brace layout for this design'),el('p','Provisional anchor centres for the open-back frame · '+stripSize(brace)+'. The full workshop pack requires the low-cabinet dimensions.','kit-caption'));
-    if(brace&&!custom)root.append(el('p','Each outer side has two brace pilots on its rear edge. Select the left or right side to see the fixing centres.','kit-caption'));
+    if(custom)root.append(el('h3','Rear brace layout for this design'),el('p','Provisional corner shoe centres for the open-back frame · '+rodSize(brace)+'. The full workshop pack requires the low-cabinet dimensions.','kit-caption'));
+    if(brace&&!custom)root.append(el('p','Each corner shoe has two fixings. Select the rear edge of the top, base or either side to see its pilot centres.','kit-caption'));
     let mod=model.modulesList.find(m=>m.id===selectedId)||model.modulesList[0],panelId=brace?'left':'base',face=brace?'zn':'yn';
     const controls=el('div'),detail=el('div');
     root.append(el('p','Mark each part in its assembled orientation. U and V are millimetres from the named edges of that panel. The diagram is a locator, not a full-size template.','kit-caption'),controls,detail);
@@ -179,7 +186,7 @@ globalThis.PlyWorkshop = (() => {
     const pack=el('section',undefined,'shop-print');
     root.querySelector('.shop-print')?.remove();
     pack.append(el('h1',name),el('p','Workshop prototype · Cabinet '+[model.width,model.height,model.depth].join(' × ')+
-      ' mm (W × H × D, including feet) · '+model.modules+' module(s) · Screw-fixed frame, revision 4'));
+      ' mm (W × H × D, including feet) · '+model.modules+' module(s) · '+(bracing(design)?'Corner tie rods, revision 5':'Screw-fixed frame, revision 4')));
     pack.append(PlyDrawing(model,name));
     pack.append(el('h2','Hardware for the whole design'));
     const bill=table(['Item','Qty','Budget each']);
@@ -191,11 +198,13 @@ globalThis.PlyWorkshop = (() => {
     if(Object.keys(design.counts).every(id=>Number.isFinite(prices[id])))
       pack.append(el('p','Hardware allowance '+money(Object.entries(design.counts).reduce((total,[id,n])=>total+n*prices[id],0))+'. Plywood and machining are additional.'));
     pack.append(el('h2','Assembly'));
-    pack.append(el('p','Mark the front, bottom and left edges before drilling. Trial blind holes in offcuts. Fit the feet, then fasten the base to the uprights from below. Clamp the top flush and start its screws. Compare both frame diagonals. '+(bracing(design)?'Fit the two rear cross-braces and their spacers.':'Seat the back between the caps and fix it from behind.')+' Tighten the frame by hand, then fit the shelves, doors and wall restraint.'));
+    pack.append(el('p','Mark the front, bottom and left edges before drilling. Trial blind holes in offcuts. Fit the feet, then fasten the base to the uprights from below. Clamp the top flush and start its screws. Compare both frame diagonals. '+(bracing(design)?'Fit the two rear tie rods and their corner shoes.':'Seat the back between the caps and fix it from behind.')+' Tighten the frame by hand, then fit the shelves, doors and wall restraint.'));
     pack.append(el('p','For predrilled parts, use a 4 mm hex key for the frame, the matching insert and foot drivers, a screwdriver, a square and a tape measure. For workshop preparation, use a matched Confirmat step bit, stopped blind-hole drills and the hinge jig.'));
+    if(bracing(design))pack.append(el('p','Use a 7 mm spanner for the four M4 rod nuts.'));
     for(const key of applicableJoints(design.counts)){
       const section=el('section',undefined,'print-joint');
       section.append(el('h3',details[key][0]),PlyJointDetails.create(key,{print:true,brace:bracing(design)}),el('p',details[key][1]));pack.append(section);
+      if(key==='brace')section.append(el('p',cornerSpec(bracing(design))));
       if(key==='connector')pack.append(el('h3','Top and base screw layout'),topFixingPlan(design));
     }
     pack.append(el('p','Check the physical sample, tool access, hardware fit, stability and intended loads before manufacture. The hardware allowances exclude cutting, drilling, delivery and wall-specific fixings.'));

@@ -174,14 +174,14 @@ globalThis.PlyKit = (() => {
       ].map(([name,match])=>({name,parts:pieces.filter(match)})).filter(s=>s.parts.length);
       const braceStep=stages.findIndex(s=>s.name==='Close the frame')+1;
       const braced=plan.fittings.some(f=>f.style==='brace');
-      if(braced)stages.splice(braceStep,0,{name:'Fit the rear cross-braces',parts:[]});
+    if(braced)stages.splice(braceStep,0,{name:'Fit the corner tie rods',parts:[]});
       const detailed=construction.issues.length===0;
       const tasks={
         'Lay out the base':'Have the workshop cut, label and predrill each part from the panel maps. Trial a connector and a foot insert in an offcut. Lay the base upside down on padding, seat the inserts, then screw the feet on through their recessed centres.',
         'Position the uprights':'Work with the front edges on padding and the rear edges accessible. Support the uprights and start their connectors from the underside of the base using a 4 mm hex key.',
         'Position the back':'Lay the full-width back across the rear edges of the sides and dividers. Register its bottom edge on the base. Start the rear screws loosely to leave room to square the cabinet.',
         'Close the frame':'Clamp the top flush to the uprights. Start the top screws at the same positions as the base screws and compare both front diagonals. Keep the frame supported while completing the rear fixings.',
-        'Fit the rear cross-braces':'Work from the rear with the cabinet clamped square. Seat the first strip flat against the sides. Cross the second strip over it, with one spacer at each end. Fit the four pan-head screws and recheck both diagonals before releasing the clamps.',
+      'Fit the corner tie rods':'Clamp the cabinet square. Slide the two shallow shoes onto one rod and the two raised shoes onto the other. Add washers and locking nuts loosely. Fix each shoe across its rear corner with two screws. Take up slack evenly and recheck both diagonals before releasing the clamps.',
         'Add the shelves':'Push four stopped pins into the marked faces for each shelf. Slide the shelf in and check all four bearings make contact.',
         'Position the fronts':'Fit the unsprung hinges and clip on each door. Fit the magnetic TIP-ON under the top on the opposite side and transfer its catch plate to the rear of the door. Adjust the gap, then press to latch and press again to release.'
       };
@@ -207,7 +207,7 @@ globalThis.PlyKit = (() => {
         progress.textContent='Step '+(stage+1)+' of '+stages.length;
         title.textContent=current.name;
         const tally=new Map(); for(const p of current.parts)tally.set(p.label,(tally.get(p.label)||0)+1);
-        parts.textContent=fittingBraces?'2 steel strips · 4 pan-head screws · 2 spacers':[...tally].map(([name,n])=>n+' × '+name).join(' · ');
+      parts.textContent=fittingBraces?'2 × Ø4 mm rods · 4 corner shoes · 8 fixing screws · 4 washers and locknuts':[...tally].map(([name,n])=>n+' × '+name).join(' · ');
         instruction.textContent=detailed?tasks[current.name]+(stage===stages.length-1?' Secure the cabinet using a restraint and fixings matched to the wall before loading.':''):'';
         ctxCanvas.setAttribute('aria-label',current.name+'. Highlighted parts: '+parts.textContent);
         prev.disabled=stage===0;next.disabled=stage===stages.length-1;

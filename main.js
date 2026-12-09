@@ -956,7 +956,7 @@
   });
   sync();
   cameraUI();
-  if(openBackExample){Object.assign(pose,{yaw:Math.PI-.36,pitch:.45});draw();}
+  if(openBackExample){Object.assign(pose,{yaw:Math.PI-.36,pitch:.25});draw();}
   const inspect=query.get('inspect');
   if(inspect==='hardware')openKit('hardware');
   if(inspect==='frame'||inspect==='hinge'){

@@ -1,9 +1,12 @@
 // Drilling positions use the assembled module coordinate system in millimetres.
 globalThis.PlyJoinery = (() => {
   const supplies = {
-    brace:['Rear diagonal · 15 × 2 mm steel strip, cut and drilled',3.50],
-    braceScrew:['4 × 25 mm pan-head wood screw for brace end',.10,'https://www.tcfixings.co.uk/product/timco-classic-pan-head-screws-zyp-40-x-25mm-200/11265'],
-    spacer:['2.5 mm steel spacer for the outer diagonal',.15],
+    brace:['Satin stainless tie rod, M4 threads at both ends',6,'https://www.themetalstore.co.uk/products/stainless-steel-304-round-bar-2m'],
+    lowShoe:['Corner shoe pair, 6.5 mm rod axis · made to module angle',4],
+    highShoe:['Corner shoe pair, 12 mm rod axis · made to module angle',4],
+    braceScrew:['4 × 25 mm pan-head wood screw for corner shoe',.10,'https://www.tcfixings.co.uk/product/timco-classic-pan-head-screws-zyp-40-x-25mm-200/11265'],
+    rodWasher:['M4 plain washer, 0.8 mm thick',.05],
+    rodNut:['M4 stainless locking nut, 5 mm high',.12],
     connector: ['7 × 50 mm Confirmat connector', .12, 'https://www.tcfixings.co.uk/product/confirmat-countersunk-connector-screw-black-70x50mm/17872'],
     pin: ['Round shelf pin · JET PRESS SUP028A', .12, 'https://www.jetpress.com/component-and-fastener-products/metal-shelf-supports-round-pin/SUP028A'],
     foot: ['38 × 20 mm foot · Adam Hall 4909', 1.25, 'https://www.adamhall.com/shop/en/4909-4909'],
@@ -19,7 +22,7 @@ globalThis.PlyJoinery = (() => {
     restraint: ['Furniture restraint kit · match fixings to wall', 3.50, 'https://www.ikea.com/gb/en/rooms/bedroom/how-to/make-sure-your-furniture-doesnt-tip-over-pubb52df5c0/']
   };
   const notes = {
-    bracePilot:'Rear edge of outer side. Square and clamp the cabinet first. Transfer the Ø4.5 mm strap holes to the marked centres. Trial a Ø2.5 mm stopped pilot, up to 23 mm deep, in the actual plywood with the chosen 4 × 25 mm screw. Fit the two spacers behind the outer diagonal.',
+    bracePilot:'Each corner shoe spans two panels. Drill one pilot in the rear edge of the cap and one in the rear edge of the side. Transfer the shoe holes with the cabinet clamped square. Trial a Ø2.5 mm stopped pilot up to 23 mm deep in an offcut for the 4 × 25 mm screw.',
     connector:'Ø7 through and countersink to the head. Clamp the mating panels square and use the matched 5/7 mm Confirmat step drill.',
     pilot:'Ø5 centred in the mating edge. Allow 32 mm screw penetration beyond the 18 mm outer panel. Set the depth stop on an offcut for your connector.',
     pin:'Ø5 × 8 mm blind. Fit the stopped round pin from the bay side. Its 4.8 mm bearing sits just below the shelf.',
@@ -30,7 +33,7 @@ globalThis.PlyJoinery = (() => {
     strike:'Magnet contact reference on the rear of the door. Transfer the screw-on catch position from the fitted plunger using the Blum template and its 3 mm offset. Use the supplied catch screw and check the depth on an offcut.'
   };
   const processes = {
-    bracePilot:'Rear brace pilot',
+    bracePilot:'Corner shoe pilot',
     connector:'Connector head', pilot:'Mating pilot', pin:'Shelf pin', insert:'Foot insert',
     cup:'Hinge cup', plate:'Plate reference', adapter:'Adapter reference', strike:'Magnet contact reference'
   };
@@ -76,17 +79,21 @@ globalThis.PlyJoinery = (() => {
     const uprights=pieces.filter(p=>p.label==='Side'||p.label==='Divider').sort((a,b)=>a.x-b.x);
     if(!back){
       const left=uprights[0],right=uprights.at(-1),rear=left.z-left.sz/2;
-      const inset=Math.min(48,left.sy/4),low=left.y-left.sy/2+inset,high=left.y+left.sy/2-inset;
-      const edgeInset=Math.max(t/2,7.5),lx=-w/2+edgeInset,rx=w/2-edgeInset;
+      const low=base.y+base.sy/2,high=top.y-top.sy/2;
+      const lx=left.x+left.sx/2,rx=right.x-right.sx/2,tie=Plybox.rearTie;
       for(const outer of [false,true]){
         const a=[lx,outer?high:low,rear],b=[rx,outer?low:high,rear];
-        mark(left,'zn',a,'bracePilot','Rear diagonal');
-        mark(right,'zn',b,'bracePilot','Rear diagonal');
-        const strap=fitting(base,a,2,-1,'brace');
-        strap.dx=b[0]-a[0];strap.dy=b[1]-a[1];strap.outer=outer;
-        strap.holeSpacing=Math.hypot(strap.dx,strap.dy);strap.cutLength=strap.holeSpacing+15;
-        count('brace');count('braceScrew',2);
-        if(outer)count('spacer',2);
+        const rod=fitting(base,a,2,-1,'brace');
+        rod.dx=b[0]-a[0];rod.dy=b[1]-a[1];rod.thickness=t;
+        rod.axisDepth=tie.firstAxis+(outer?tie.axisGap:0);
+        rod.span=Math.hypot(rod.dx,rod.dy);rod.cutLength=rod.span+2*tie.tail;
+        for(const [point,side,sx] of [[a,left,1],[b,right,-1]]){
+          const bottom=point[1]===low,cap=bottom?base:top,sy=bottom?1:-1;
+          mark(side,'zn',[side.x,point[1]+sy*tie.mountSetback,rear],'bracePilot','Corner shoe');
+          mark(cap,'zn',[point[0]+sx*tie.mountSetback,cap.y,rear],'bracePilot','Corner shoe');
+        }
+        count('brace');count(outer?'highShoe':'lowShoe');count('braceScrew',4);
+        count('rodWasher',2);count('rodNut',2);
       }
     }
     for(const post of uprights){

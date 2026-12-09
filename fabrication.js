@@ -181,19 +181,65 @@ globalThis.PlyFabrication=(()=>{
       shell(profile(47.5,2.4),profile(50,.35),axis,steel);
     }
     function brace(pos,fit,spread,depth){
-      const [x,y,rear]=pos,z=rear-(fit.outer?2.5:0)-spread*(depth*.5+(fit.outer?18:0));
-      const nx=-fit.dy/fit.holeSpacing,ny=fit.dx/fit.holeSpacing;
-      const corners=[[0,-1],[1,-1],[1,1],[0,1]].map(([end,side])=>
-        [x+end*fit.dx+side*7.5*nx,y+end*fit.dy+side*7.5*ny,z]);
-      const front=corners,back=corners.map(([a,b,c])=>[a,b,c-2]);
-      face(front,[0,0,1],steel);face(back,[0,0,-1],steel);
-      for(const [a,b,s] of [[0,1,-1],[2,3,1]])face([front[a],front[b],back[b],back[a]],[s*nx,s*ny,0],iron);
-      for(const end of [0,1]){
-        const xx=x+end*fit.dx,yy=y+end*fit.dy;
-        if(fit.outer)stud([xx,yy,z+2.5],2,-1,5,2.5,iron);
-        stud([xx,yy,z],2,-1,7.5,2,steel);
-        stud([xx,yy,z-2],2,-1,3.7,1.9,lip);
-        screwHead([xx,yy,z-3.9],2,-1,3.5);
+      const tie=Plybox.rearTie,[x,y,rear]=pos,ux=fit.dx/fit.span,uy=fit.dy/fit.span;
+      const seat=rear-spread*(depth*.5+fit.axisDepth*2),axisZ=seat-fit.axisDepth;
+      const satin=[.54,.56,.55],t=fit.thickness,inset=tie.mountSetback;
+      function point(along,across=0,rise=0){
+        return [x+ux*along-uy*across,y+uy*along+ux*across,axisZ+rise];
+      }
+      // A turned profile in the rod's own plane. The hexagonal profile is the locknut.
+      function turned(from,to,r,n,colour){
+        const ring=s=>Array.from({length:n},(_,i)=>{
+          const a=2*Math.PI*i/n;return point(s,r*Math.cos(a),r*Math.sin(a));
+        });
+        const a=ring(from),b=ring(to);
+        face(a,[-ux,-uy,0],colour);face(b,[ux,uy,0],colour);
+        for(let i=0;i<n;i++){
+          const j=(i+1)%n,angle=2*Math.PI*(i+.5)/n,c=Math.cos(angle);
+          face([a[i],a[j],b[j],b[i]],[-uy*c,ux*c,Math.sin(angle)],colour);
+        }
+      }
+      turned(-tie.tail,fit.span+tie.tail,tie.diameter/2,16,satin);
+      for(const [along,dir] of [[0,1],[fit.span,-1]]){
+        const xx=x+along*ux,yy=y+along*uy,sy=Math.sign(uy)*dir;
+        const outline=[[-.76*t,-.76*t],[inset+4,-.76*t],[inset+4,-.24*t],[.35*t,.35*t],[-.24*t,inset+4],[-.76*t,inset+4]];
+        const pad=outline.map(([a,b])=>[xx+dir*a,yy+sy*b,seat]);
+        const outer=pad.map(([a,b,c])=>[a,b,c-2]);
+        face(pad,[0,0,1],iron);face(outer,[0,0,-1],satin);
+        for(let i=0;i<pad.length;i++){
+          const j=(i+1)%pad.length,dx=pad[j][0]-pad[i][0],dy=pad[j][1]-pad[i][1],scale=dir*sy/Math.hypot(dx,dy);
+          face([pad[i],pad[j],outer[j],outer[i]],[scale*dy,-scale*dx,0],iron);
+        }
+        for(const [a,b] of [[inset,-t/2],[-t/2,inset]]){
+          const head=[xx+dir*a,yy+sy*b,seat-2];
+          stud(head,2,-1,3.7,1.8,satin);screwHead([head[0],head[1],seat-3.8],2,-1,3.3);
+        }
+        // A 2 mm ear stands perpendicular to the rod. Leave its circular bore open.
+        const half=tie.lugThickness/2;
+        const rise=fit.axisDepth-2,corners=[[-4.5,-4.5],[4.5,-4.5],[4.5,rise],[-4.5,rise]];
+        const edgeNormals=[[0,0,-1],[-uy,ux,0],[0,0,1],[uy,-ux,0]];
+        for(let i=0;i<4;i++){
+          const a=corners[i],b=corners[(i+1)%4];
+          face([point(along-half,...a),point(along+half,...a),point(along+half,...b),point(along-half,...b)],edgeNormals[i],satin);
+        }
+        for(let i=0;i<16;i++){
+          const section=(k,offset)=>{
+            const angle=(k/16*2-.25)*Math.PI,c=Math.cos(angle),s=Math.sin(angle);
+            const edge=4.5/Math.max(Math.abs(c),Math.abs(s));
+            return [point(along+offset,c*2.25,s*2.25),point(along+offset,c*edge,s*edge)];
+          };
+          for(const sign of [-1,1]){
+            const [a,b]=section(i,sign*half),[c,d]=section(i+1,sign*half);
+            face([a,b,d,c],[sign*ux,sign*uy,0],satin);
+          }
+        }
+        if(rise>4.5)for(const sign of [-1,1]){
+          const coord=along+sign*half;
+          face([point(coord,-4.5,4.5),point(coord,4.5,4.5),point(coord,4.5,rise),point(coord,-4.5,rise)],[sign*ux,sign*uy,0],satin);
+        }
+        const washer=along-dir*half,nut=washer-dir*.8,end=nut-dir*5;
+        turned(Math.min(washer,nut),Math.max(washer,nut),4.5,16,satin);
+        turned(Math.min(nut,end),Math.max(nut,end),4.04,6,iron);
       }
     }
     return {hinge,plate,connector,screwHead,brace};

@@ -1145,7 +1145,7 @@ th:last-child {
 .jd-action {stroke:#a6442d;stroke-width:1.8}.jd-magnet,.jd-dot,.jd-tag {fill:#a34832}
 .jd-lead {stroke:#a34832;stroke-width:1}.jd-tag {stroke:#fffefa;stroke-width:1.3}
 .jd-svg text.jd-number {fill:white;font:600 11px system-ui,sans-serif}
-.jd-strap {fill:none;stroke:#515f5e;stroke-width:4.5;stroke-linecap:round}.jd-outer {stroke:#ab523a}
+.jd-rod {fill:none;stroke:#66716f;stroke-width:1.35;stroke-linecap:round}
 .jd-legend {list-style:none;padding:14px;margin:0;border-left:1px solid #e1dfd5;display:grid;gap:13px;align-content:center}
 .jd-legend li {display:grid;grid-template-columns:17px 1fr;gap:2px 7px;align-items:start;font-size:12px;line-height:1.35}
 .jd-index {grid-row:span 2;display:grid;place-items:center;border:1px solid #b47562;border-radius:50%;color:#91452f;font-size:10px;height:17px;width:17px;box-sizing:border-box}
