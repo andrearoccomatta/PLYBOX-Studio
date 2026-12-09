@@ -20,7 +20,7 @@ globalThis.PlyQuote=(()=>{
     const data=PlyPricing.estimate(model,{whiteMelamine:selectedWhite});
     const hasWhite=data.rows.some(row=>row.t===18 && row.faces.length===2 && row.faces.every(f=>f.finish==='chalk'));
     selectedWhite=selectedWhite&&hasWhite;
-    const link=new URL(location.pathname,location.href);
+    const link=Plybox.designUrl(location.href);
     link.searchParams.set('inspect','price');
     if(selectedWhite)link.searchParams.set('stock','white');
     link.hash=Plybox.encode(state);

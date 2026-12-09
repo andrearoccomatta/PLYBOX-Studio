@@ -325,6 +325,13 @@ globalThis.Plybox = (() => {
       design: JSON.stringify(normalise(p))
     }).toString();
   }
+  function designUrl(href) {
+    const url = new URL(href);
+    if (url.origin === 'https://andrearoccomatta.github.io' && url.pathname.startsWith('/PLYBOX-Studio/')) {
+      return new URL('https://plybox.xyz/');
+    }
+    return new URL(url.pathname, url);
+  }
 
   function decode(hash) {
     const fields = new URLSearchParams(hash.replace(/^#/, ''));
@@ -346,7 +353,7 @@ globalThis.Plybox = (() => {
     directions,broadFaces,faceNames,defaultFinish,faceFinish,panelName,finishSpec,
     normalise,
     build,
-    encode,
+    encode,designUrl,
     decode
   };
 })();

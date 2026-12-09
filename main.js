@@ -864,7 +864,7 @@
   }
 
   function share(body) {
-    const url = new URL(location.href);
+    const url = Plybox.designUrl(location.href);
     url.hash = encode(state);
     if (url.protocol === 'file:') {
       notify('Export a design file to share this offline copy.');
