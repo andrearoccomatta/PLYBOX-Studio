@@ -23,7 +23,7 @@
     });
     const ready=document.readyState==='complete' ? Promise.resolve() :
       new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));
-    Promise.all([ready,load('model.js?v=22'),load('joinery.js?v=22'),load('drawing.js?v=22'),load('pricing.js?v=22'),load('enquiry.js?v=23')])
+    Promise.all([ready,load('model.js?v=22'),load('joinery.js?v=24'),load('drawing.js?v=22'),load('pricing.js?v=22'),load('enquiry.js?v=23')])
       .then(()=>PlyEnquiry.open(logo)).catch(()=>{
         const message=document.getElementById('form01-message'),form=document.getElementById('form01');
         if(message)message.value='Please quote my PLYBOX design. '+location.origin+'/'+location.hash;

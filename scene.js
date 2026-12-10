@@ -50,8 +50,8 @@ globalThis.StudioScene = (() => {
   }
 
   function pick(model, f, w, h, x, y, assembly = false) {
-    const right = (x - w / 2) / f.scale,
-      up = (h / 2 - y) / f.scale,
+    const right = (x - f.center[0]) / f.scale,
+      up = (f.center[1] - y) / f.scale,
       depth = model.width + model.height + model.depth;
     const origin = f.eye.map((v, i) => v * depth + right * f.right[i] + up * f.up[i] + (i === 1 ? model
       .height / 2 : 0));

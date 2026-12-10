@@ -8,11 +8,43 @@ require('../renderer.js');
 test('sideboard fittings are counted from actual panel joints and feet',()=>{
   const m=Plybox.build(Plybox.presets.sideboard),{plans,counts,issues}=PlyJoinery.designPlan(m);
   assert.deepEqual(issues,[]);
-  assert.deepEqual(counts,{connector:24,foot:8,insert:8,bolt:8,pin:12,hinge:4,plate:4,hingeScrew:16,latch:2,adapter:2,packer:2,adapterScrew:4,restraint:1});
+  assert.deepEqual(counts,{connector:24,foot:8,insert:8,bolt:8,pin:12,hinge:4,plate:4,hingeScrew:16,latch:2,adapter:2,adapterScrew:4,restraint:1});
   const {holes}=plans.get(m.kits[0]);
-  for(const [type,n] of [['pilot',24],['connector',24],['pin',12],['insert',8],['cup',4],['plate',4],['adapter',2],['strike',2]])
+  for(const [type,n] of [['pilot',24],['connector',24],['pin',12],['insert',8],['cup',4],['plate',4],['adapter',4],['strike',2]])
     assert.equal(holes.filter(h=>h.type===type).length,n);
   assert.ok(holes.filter(h=>h.panel.startsWith('front')).every(h=>h.face==='zn'));
+});
+
+test('direct TIP-ON fixing, plunger and screw-on catch all register to the closed inset door',()=>{
+  for(const patch of [{w:300,h:300,d:250},{},{w:1800,h:750,d:600},{w:1260,t:24}]){
+    const model=Plybox.build({...patch,front:'closed'}),kit=model.kits[0];
+    const {holes,fittings}=PlyJoinery.modulePlan(kit,model.unit);
+    const top=kit.pieces.find(p=>p.panel==='top'),underside=top.y-top.sy/2;
+    for(const door of kit.pieces.filter(p=>p.label==='Front')){
+      const rear=door.z-door.sz/2;
+      const screws=holes.filter(h=>h.type==='adapter' && h.mate===door.panel);
+      assert.deepEqual(screws.map(h=>h.v),[5+door.sz+22,5+door.sz+54]);
+      assert.ok(screws.every(h=>h.panel==='top' && h.face==='yn' && h.offset[1]===-top.sy/2));
+      const latch=fittings.find(f=>f.style==='latch' && f.door===door.panel);
+      const [x,y,z]=latch.offset.map((v,i)=>v+[top.x,top.y,top.z][i]);
+      assert.equal(underside-y,8);
+      assert.ok(Math.abs(rear-z-3.1)<.00001);
+      const strike=fittings.find(f=>f.style==='strike'&&f.owner===door.panel);
+      const centre=strike.offset.map((v,i)=>v+[door.x,door.y,door.z][i]);
+      assert.deepEqual(centre,[x,y-3,rear]);
+      assert.equal(door.y+door.sy/2-centre[1]-7.5,.5);
+      const hole=holes.find(h=>h.type==='strike' && h.panel===door.panel);
+      assert.deepEqual(hole.offset,strike.offset);
+      const fixings=PlyView.mesh({pieces:[top,door],fittings:[latch]}).filter(face=>face.detail);
+      const points=fixings.flatMap(face=>face.points);
+      assert.equal(Math.max(...points.map(p=>p[1])),underside);
+      assert.ok(Math.abs(Math.min(...points.map(p=>p[1]))-(underside-14.5))<.00001);
+      assert.ok(Math.abs(Math.max(...points.map(p=>p[2]))-(rear-1.2))<.00001);
+      for(const shelf of kit.pieces.filter(p=>p.panel?.startsWith('shelf'+door.panel.slice(5)+'-'))){
+        assert.ok(rear-(shelf.z+shelf.sz/2)>3.1);
+      }
+    }
+  }
 });
 
 test('the drilling maps fit each cut part and keep foot and frame fixings apart',()=>{

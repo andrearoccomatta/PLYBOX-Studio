@@ -68,7 +68,7 @@
     spread = .6;
   const undo = [],
     redo = [];
-  let viewMode = '3d';
+  let viewMode = '3d', panTool = false;
   let surfaceSelection = null;
   let cabinetPose=null, inspectedFace='', modulePose=null;
   const view = PlyView.create($('furniture'), $('shadow'), $('guides'), draw),
@@ -146,7 +146,7 @@
       yaw: mode === 'front' ? 0 : Math.PI / 2,
       pitch: 0
     });
-    pose.zoom = 1;
+    fitCamera();
     cameraUI();
     draw();
   }
@@ -286,7 +286,7 @@
     if(!cabinetPose||key===inspectedFace)return;
     inspectedFace=key;
     const angles={yp:[.16,1.18],yn:[.16,-1.18],xp:[1.32,.12],xn:[-1.32,.12],zp:[.14,.12],zn:[Math.PI-.14,.12]};
-    [pose.yaw,pose.pitch]=angles[face];pose.zoom=1;viewMode='detail';cameraUI();
+    [pose.yaw,pose.pitch]=angles[face];fitCamera();viewMode='detail';cameraUI();
   }
   $('isolate-face').onclick=()=>{
     if(cabinetPose)endIsolation();
@@ -332,8 +332,7 @@
     $('front-scope-help').hidden=active;
     $('finish-fronts').setAttribute('aria-pressed',String(!active));
     $('finish-surface').setAttribute('aria-pressed',String(active));
-    $('interaction-hint').textContent=active?'Click a panel face · Drag to orbit':
-      sceneMode==='assembly'?'Click a part · Drag to orbit':'Press a door · Drag to orbit';
+    updateInteractionHint();
     let current=state.finish, label=finishes[current][0];
     if(active) {
       const s=surfaceSelection, mod=model.modulesList.find(m=>m.id===s.id) || model.modulesList[0];
@@ -563,14 +562,23 @@
   };
   for (const mode of ['3d', 'front', 'side', 'underside']) $('view-' + mode).onclick = () => camera(mode);
 
-  function zoomBy(factor) {
-    pose.zoom = Math.max(.45, Math.min(3, pose.zoom * factor));
+  function fitCamera() {
+    Object.assign(pose, {zoom:1, panX:0, panY:0});
+  }
+  const limitZoom = zoom => Math.max(.45, Math.min(3, zoom));
+  function zoomBy(factor, anchorX=0, anchorY=0) {
+    const previous = pose.zoom;
+    pose.zoom = limitZoom(previous * factor);
+    // Anchors and camera offsets are fractions of the viewport, relative to its centre.
+    const ratio = pose.zoom / previous;
+    pose.panX = anchorX + (pose.panX - anchorX) * ratio;
+    pose.panY = anchorY + (pose.panY - anchorY) * ratio;
     draw();
   }
   $('zoom-in').onclick = () => zoomBy(1.18);
   $('zoom-out').onclick = () => zoomBy(1 / 1.18);
   $('fit').onclick = () => {
-    pose.zoom = 1;
+    fitCamera();
     draw();
   };
   $('dimensions').onclick = () => {
@@ -581,6 +589,22 @@
   const area = document.querySelector('.canvas-area'),
     points = new Map();
 
+  function updateInteractionHint() {
+    const select = surfaceSelection ? 'Select a face' : sceneMode === 'assembly' ? 'Select a part' : 'Press a door';
+    const drag = panTool ? 'Drag to pan' : 'Drag to orbit';
+    $('interaction-hint').textContent = select + ' · ' + drag;
+  }
+  $('pan').onclick = () => {
+    panTool = !panTool;
+    $('pan').setAttribute('aria-pressed', String(panTool));
+    area.classList.toggle('pan-tool', panTool);
+    updateInteractionHint();
+  };
+  function pan(dx, dy, rect=area.getBoundingClientRect()) {
+    pose.panX += dx / rect.width;
+    pose.panY += dy / rect.height;
+    draw();
+  }
   function orbit(dx, dy) {
     pose.yaw -= dx * .009;
     if (sceneMode === 'room') pose.yaw = Math.max(-1.12, Math.min(1.12, pose.yaw));
@@ -598,8 +622,6 @@
     for(const button of document.querySelectorAll('[data-mode]'))
       button.setAttribute('aria-pressed',String(button.dataset.mode === sceneMode));
     $('assembly-tools').hidden = sceneMode !== 'assembly';
-    $('interaction-hint').textContent = sceneMode === 'assembly' ? 'Click a part · Drag to orbit' :
-      'Press a door · Drag to orbit';
     $('part-info').textContent = 'Select a part to inspect';
     $('dimensions').disabled = sceneMode === 'assembly';
     if (sceneMode === 'room') {
@@ -619,6 +641,7 @@
       Object.assign(pose,modulePose);modulePose=null;
     }else if(key!=='module'){
       modulePose??={...pose};
+      fitCamera();
       Object.assign(pose,key==='hinge'?{yaw:2.45,pitch:.24,zoom:1.12}:{yaw:.60,pitch:.35,zoom:1.08});
     }
     $('joint-inspect').value=key;
@@ -648,16 +671,31 @@
     view.setScene(sceneMode, spread);
     draw();
   };
-  let tap;
+  function fingerPair() {
+    const [a,b] = points.values();
+    const rect = area.getBoundingClientRect();
+    return {
+      x: ((a[0]+b[0])/2-rect.left)/rect.width-.5,
+      y: ((a[1]+b[1])/2-rect.top)/rect.height-.5,
+      distance: Math.max(1, Math.hypot(a[0]-b[0], a[1]-b[1]))
+    };
+  }
+  let tap, dragPans, pinchStart;
   area.onpointerdown = e => {
-    if (e.button !== 0) return;
-    tap = points.size ? null : {
+    if ((e.button !== 0 && e.button !== 1) || points.size >= 2) return;
+    if (e.button === 1) e.preventDefault(); // Suppress browser autoscroll.
+    if (!points.size) {
+      dragPans = panTool || e.shiftKey || e.button === 1;
+      pinchStart = null;
+    }
+    tap = points.size || e.shiftKey || e.button !== 0 ? null : {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY
     };
     area.setPointerCapture(e.pointerId);
     points.set(e.pointerId, [e.clientX, e.clientY]);
+    if (points.size === 2) pinchStart = {...fingerPair(), ...pose};
   };
   area.onpointermove = e => {
     const last = points.get(e.pointerId);
@@ -670,11 +708,17 @@
       last[1] = tap.y;
       tap = null;
     }
-    if (points.size === 1) orbit(next[0] - last[0], next[1] - last[1]);
-    else if (points.size === 2) {
-      const other = [...points.entries()].find(([id]) => id !== e.pointerId)[1];
-      const dist = p => Math.hypot(p[0] - other[0], p[1] - other[1]);
-      zoomBy(dist(next) / Math.max(1, dist(last)));
+    const dx = next[0] - last[0], dy = next[1] - last[1];
+    if (points.size === 1 && !pinchStart) {
+      if (dragPans) pan(dx, dy);
+      else orbit(dx, dy);
+    } else if (points.size === 2) {
+      const pair = fingerPair();
+      pose.zoom = limitZoom(pinchStart.zoom * pair.distance / pinchStart.distance);
+      const ratio = pose.zoom / pinchStart.zoom;
+      pose.panX = pair.x + (pinchStart.panX - pinchStart.x) * ratio;
+      pose.panY = pair.y + (pinchStart.panY - pinchStart.y) * ratio;
+      draw();
     }
   };
   area.onpointerup = e => {
@@ -709,7 +753,8 @@
   };
   area.addEventListener('wheel', e => {
     e.preventDefault();
-    zoomBy(Math.exp(-e.deltaY * .0015));
+    const rect = area.getBoundingClientRect();
+    zoomBy(Math.exp(-e.deltaY * .0015), (e.clientX-rect.left)/rect.width-.5, (e.clientY-rect.top)/rect.height-.5);
   }, {
     passive: false
   });
@@ -722,7 +767,9 @@
     };
     if (dirs[e.key]) {
       e.preventDefault();
-      orbit(...dirs[e.key]);
+      const [dx,dy] = dirs[e.key];
+      if (panTool || e.shiftKey) pan(-dx*3,-dy*4);
+      else orbit(dx,dy);
     } else if (e.key === '+' || e.key === '=') zoomBy(1.12);
     else if (e.key === '-') zoomBy(1 / 1.12);
   };

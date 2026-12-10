@@ -7,7 +7,7 @@ globalThis.PlyJointDetails=(()=>{
     cup:{view:'Horizontal section · hinge side',states:['Clipped in','Unclipped'],parts:[
       ['Cup in door','Ø35 × 13 mm blind bore'],['Unsprung hinge arm','Pivots on the cup and clips to the plate'],['Mounting plate','Screws to the inside face of the upright']]},
     latch:{view:'Vertical section · free edge',states:['Latched','Released'],parts:[
-      ['Packer and adapter','Fixed under the top panel'],['Magnetic plunger','Long TIP-ON · approx. 38 mm stroke'],['Catch plate','Screwed to the inside of the door']]},
+      ['Straight adapter','Two screws fix its base directly to the underside of the top'],['Magnetic plunger','Long TIP-ON · approximately 38 mm release travel'],['Screw-on catch','Ø15 mm disc on the back of the door, just below its top edge']]},
     pin:{view:'Vertical section · shelf edge',states:['Supported','Lifted'],parts:[
       ['Side or divider','Ø5 × 8 mm blind hole'],['Stopped steel pin','Four per shelf'],['Loose shelf','1.5 mm fitting clearance per side']]},
     insert:{view:'Vertical section · underside',states:['Assembled','Separated'],parts:[
@@ -57,13 +57,25 @@ globalThis.PlyJointDetails=(()=>{
       if(s)art+=arrow(124,74,104,74);
       art+=tag(1,213+dx,159,145+dx,136)+tag(2,182,42,103+dx,78)+tag(3,39,63,94,65);
     }else if(key==='latch'){
-      const shift=s?52:0,x=213+shift;
-      art=ply(55,34,190,24)+ply(81,58,126,25)+rect(96,83,111,14,'jd-dark',3)+
-        rect(92,82,115,4,metal,1)+rect(205,85,7+shift,8,metal,2)+rect(210+shift,84,3,10,'jd-magnet',1)+
-        rect(x,83,2,13,metal)+ply(x+2,65,25,94,true);
-      if(s)art+=path('M215 105v50','jd-axis')+arrow(220,143,x-4,143);
-      else art+=arrow(x+57,121,x+33,121);
-      art+=tag(1,66,96,111,73)+tag(2,135,131,s?231:202,89)+tag(3,296,53,x+1,87);
+      // Side section at the free edge. 1.4 drawing units per mm.
+      const underside=68,closedDoor=204,door=closedDoor+(s?38*1.4:0);
+      const axis=underside+8*1.4,catchCentre=axis+3*1.4,nose=closedDoor-3.1*1.4;
+      const adapterLength=79*1.4,adapterStart=nose-adapterLength;
+      art=ply(51,underside-18*1.4,closedDoor+(18+5)*1.4-51,18*1.4)+
+        ply(door,underside+3*1.4,18*1.4,94,true);
+      for(const z of [22,54]){
+        const x=closedDoor-z*1.4;
+        art+=move(x,underside,path('M-2.2 1v-13l2.2-3.5 2.2 3.5V1z',metal)+
+          path('M-2 -4l4 -2m-4 -2l4 -2','jd-thread'));
+      }
+      art+=rect(adapterStart,underside,adapterLength,4,metal,1)+
+        rect(adapterStart+1,underside+4,adapterLength-1,14.5*1.4-4,'jd-dark',2)+
+        rect(nose,axis-4,door-nose-1,8,metal,1)+rect(door-3,axis-5,2,10,'jd-magnet',1)+
+        rect(door-1,catchCentre-7.5*1.4,1,15*1.4,metal)+
+        move(door,catchCentre,path('M0 -3l3 1.3h14l3 1.7-3 1.7H3L0 3z',metal));
+      if(s)art+=path('M'+closedDoor+' 102v47','jd-axis')+arrow(closedDoor+4,135,door-6,135);
+      else art+=arrow(265,132,235,132);
+      art+=tag(1,64,107,114,underside+2)+tag(2,152,142,s?231:201,axis)+tag(3,s?289:275,46,door,catchCentre);
     }else if(key==='pin'){
       const sy=s?64:89;
       art=ply(97,28,32,130,true)+ply(132,sy,111,27)+

@@ -119,7 +119,8 @@ globalThis.PlyView = (() => {
       }
       const centre = [x, y, z],
         size = [sx, sy, sz],
-        bevel = Math.min(1.25, Math.min(...size) / 6);
+        // The inset door's catch plate sits 0.5 mm inside its top edge.
+        bevel = Math.min(p.panel?.startsWith('front') ? .4 : 1.25, Math.min(...size) / 6);
       const grainAxis = Plybox.faceGrain(p);
       const phase = p.grainOffset ?? grainOffset(p);
 
@@ -182,18 +183,28 @@ globalThis.PlyView = (() => {
         }
         if(fit.style==='plate')hardware.plate(pos);
         if(fit.style==='latch'){
-          const [x,y,z]=pos,pack=Math.min(90,fit.space),body=Math.min(79,pack);
+          const tip=PlyJoinery.tipOn,[x,axisY,z]=pos;
+          const lift=(model.spread??0)*20,y=axisY-lift;
           const door=owners.get(fit.door);
           // The plunger only releases the catch. The hinge carries the rest of the swing.
-          const travel=door?.swing?Math.min(38,Math.sin(door.swing)*(door.sx-Math.min(42,door.sx/2))):0;
-          metalBlock([x,y+16,z-pack/2],[32,18,pack],[.69,.55,.38]);
-          metalBlock([x,y+4.5,z-body/2],[14,5,body],palette.hardware);
-          stud([x,y,z-body],2,1,6.8,body,palette.hardware);
-          stud([x,y,z-1],2,1,5.8,1.3,socket);
-          stud(pos,2,1,4,1.7+travel,metal);
-          stud([x,y,z+1.65+travel],2,1,4.6,.25,socket);
+          const travel=door?.swing?Math.min(tip.stroke,Math.sin(door.swing)*(door.sx-Math.min(42,door.sx/2))):0;
+          const length=tip.bodyLength,nose=tip.operatingGap-tip.catchThickness;
+          // The flat base seats on the top. The curved nylon shell houses the cartridge.
+          metalBlock([x,y+tip.axisDrop-1,z-length/2],[tip.bodyWidth,2,length],socket);
+          metalBlock([x,y+3,z-length/2],[tip.bodyWidth,6,length],palette.hardware);
+          stud([x,y,z-length],2,1,tip.bodyDrop-tip.axisDrop,length,palette.hardware);
+          stud([x,y,z],2,1,5.1,.3,socket);
+          stud([x,y,z+.3],2,1,4.5,nose+travel-.55,metal);
+          stud([x,y,z+nose+travel-.25],2,1,4.6,.25,socket);
+          if(lift)for(const inset of [tip.firstFixingFromDoorRear,tip.firstFixingFromDoorRear+tip.fixingPitch]){
+            stud([x,y+tip.axisDrop,z+tip.operatingGap-inset],1,1,1.65,10,metal);
+          }
         }
-        if(fit.style==='strike')stud(pos,2,-1,7.5,1.2,metal);
+        if(fit.style==='strike'){
+          const [x,y,z]=pos,tip=PlyJoinery.tipOn;
+          stud(pos,2,-1,tip.catchRadius,tip.catchThickness,metal);
+          hardware.screwHead([x,y,z-tip.catchThickness+.65],2,-1,3.2);
+        }
         poseFaces(p,start);
       }
     }
@@ -212,13 +223,15 @@ globalThis.PlyView = (() => {
     const span = Math.abs(c) * m.width + Math.abs(s) * m.depth;
     const rise = Math.abs(v) * (Math.abs(s) * m.width + Math.abs(c) * m.depth) + u * m.height;
     const scale = Math.min(w * .80 / Math.max(1, span), h * .69 / Math.max(1, rise)) * zoom;
-    const project = ([x, y, z]) => [w / 2 + (x * c - z * s) * scale, h * .50 - (-x * s * v + (y - m
+    const center = [w * (.5 + (pose.panX ?? 0)), h * (.5 + (pose.panY ?? 0))];
+    const project = ([x, y, z]) => [center[0] + (x * c - z * s) * scale, center[1] - (-x * s * v + (y - m
       .height / 2) * u - z * c * v) * scale];
     return {
       right,
       up,
       eye,
       scale,
+      center,
       project
     };
   }
@@ -339,13 +352,13 @@ globalThis.PlyView = (() => {
     });
     if (!gl) return null;
     const vert = `attribute vec3 pos,normal,colour;attribute vec2 uv;attribute float kind;
-      uniform vec3 right,up,eye,offset;uniform vec2 scale;uniform float middle,clipDepth,lightSpan;
+      uniform vec3 right,up,eye,offset;uniform vec2 scale,screenOffset;uniform float middle,clipDepth,lightSpan;
       uniform bool shadowPass;
       varying vec3 lightCoord;
       varying vec3 base,local,N;varying vec2 tex;varying float mat;
       void main(){
         local=pos;vec3 pt=pos+offset-vec3(0.,middle,0.);
-        gl_Position=vec4(dot(pt,right)*scale.x,dot(pt,up)*scale.y,-dot(pt,eye)/clipDepth,1.);
+        gl_Position=vec4(vec2(dot(pt,right),dot(pt,up))*scale+screenOffset,-dot(pt,eye)/clipDepth,1.);
         vec3 light=normalize(vec3(-.54,.82,.69));
         vec3 across=normalize(cross(vec3(0.,1.,0.),light));
         vec3 clip=vec3(dot(pt,across),dot(pt,cross(light,across)),-dot(pt,light))/lightSpan;
@@ -443,7 +456,7 @@ globalThis.PlyView = (() => {
       gl.vertexAttribPointer(i, size, gl.FLOAT, false, 48, offset * 4);
       offset += size;
     }
-    const loc = Object.fromEntries(['right', 'up', 'eye', 'scale', 'middle', 'clipDepth', 'offset',
+    const loc = Object.fromEntries(['right', 'up', 'eye', 'scale', 'screenOffset', 'middle', 'clipDepth', 'offset',
       'unit','shadowSide','lightSpan','shadowPass','shadowsOn','shadowMap','faceMap','edgeMap','faceReady','edgeReady'
     ].map(k => [k, gl.getUniformLocation(prog, k)]));
     gl.enable(gl.DEPTH_TEST);
@@ -534,6 +547,7 @@ globalThis.PlyView = (() => {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         for (const name of ['right', 'up', 'eye']) gl.uniform3fv(loc[name], f[name]);
         gl.uniform2f(loc.scale, 2 * f.scale / w, 2 * f.scale / h);
+        gl.uniform2f(loc.screenOffset, 2 * f.center[0] / w - 1, 1 - 2 * f.center[1] / h);
         gl.uniform1f(loc.middle, m.height / 2);
         gl.uniform1f(loc.clipDepth, m.width + m.height + m.depth);
         gl.uniform4fv(loc.unit, m.unit);
@@ -590,7 +604,9 @@ globalThis.PlyView = (() => {
     const pose = {
       yaw: .49,
       pitch: .26,
-      zoom: 1
+      zoom: 1,
+      panX: 0,
+      panY: 0
     };
 
     function draw(dimensions = false) {

@@ -17,8 +17,7 @@ globalThis.PlyJoinery = (() => {
     hingeScrew: 'Hinge / plate fixing screws to suit 18 mm ply',
     latch: 'Blum TIP-ON long magnetic latch with screw-on catch plate · 956A1004',
     adapter: 'Blum long inline adapter · 956A1201',
-    packer: '18 mm plywood offcut · 90 × 32 mm latch packer',
-    adapterScrew: 'Adapter and packer fixing screw · sample-fit length',
+    adapterScrew: 'Ø3.5 mm countersunk chipboard screw for inline adapter · select length on sample',
     restraint: 'Furniture restraint kit · match fixings to wall'
   };
   const notes = {
@@ -29,14 +28,19 @@ globalThis.PlyJoinery = (() => {
     insert:'Ø9 × 14 mm blind from below. Use a depth stop and test the insert in an offcut of the actual ply.',
     cup:'Ø35 × 13 mm blind on the rear of the door. Transfer the two fixing holes with the actual hinge or Blum jig.',
     plate:'Hinge centre height. Register the compatible mounting jig to the actual door inset and transfer its two screw holes. This mark is a reference line.',
-    adapter:'Latch axis and front of adapter, on the underside of the top. Transfer both fixing holes from the actual long adapter through the 18 mm packer. Select screws for 10–12 mm purchase in the top after passing through the adapter and packer. Stop the pilots short of the finished face.',
-    strike:'Magnet contact reference on the rear of the door. Transfer the screw-on catch position from the fitted plunger using the Blum template and its 3 mm offset. Use the supplied catch screw and check the depth on an offcut.'
+    adapter:'Screw the 956A1201 baseplate directly to the underside of the top. Check both marked centres against the real plate with the door at its finished inset. Centres are 32 mm apart. Select Ø3.5 mm screws for 10–12 mm purchase in the actual top and trial stopped pilots on an offcut.',
+    strike:'Centre of the supplied Ø15 mm screw-on catch on the rear of the door. Transfer from the fitted magnet with the Blum template, placing the screw 3 mm farther from the underside of the top than the plunger axis. Check the rim sits flat inside the finished edge. Pre-bore for the supplied Ø3.5 × 15 mm countersunk screw and check depth against the finished door.'
   };
   const processes = {
     bracePilot:'Corner shoe pilot',
     connector:'Connector head', pilot:'Mating pilot', pin:'Shelf pin', insert:'Foot insert',
-    cup:'Hinge cup', plate:'Plate reference', adapter:'Adapter reference', strike:'Magnet contact reference'
+    cup:'Hinge cup', plate:'Plate reference', adapter:'Adapter screw centre', strike:'Catch plate screw centre'
   };
+  // Blum 956A1004 magnetic unit, 956A1201 long inline plate, screw-on catch.
+  // The axial operating gap is independent of the perimeter reveal.
+  const tipOn={axisDrop:8,bodyDrop:14.5,bodyWidth:14,bodyLength:79,stroke:38,
+    operatingGap:3.1,catchOffset:3,catchRadius:7.5,catchThickness:1.2,
+    firstFixingFromDoorRear:22,fixingPitch:32};
   const axisOf=face=>'xyz'.indexOf(face[0]);
   // Axes on the face drawing always follow the labelled assembled edges, even on reverse faces.
   function faceLayout(panel,face) {
@@ -126,15 +130,19 @@ globalThis.PlyJoinery = (() => {
       const lower=door.y-door.sy/2,upper=door.y+door.sy/2;
       const doorRear=door.z-door.sz/2, underside=top.y-top.sy/2;
       const latchX=door.x+door.sx/2-Math.min(42,door.sx/2);
-      const latchY=underside-25, noseZ=doorRear-3.1;
-      mark(top,'yn',[latchX,underside,noseZ],'adapter',door.panel);
-      mark(door,'zn',[latchX,latchY,doorRear],'strike','TIP-ON magnet');
+      const latchY=underside-tipOn.axisDrop, noseZ=doorRear-tipOn.operatingGap;
+      const firstScrewZ=doorRear-tipOn.firstFixingFromDoorRear;
+      for(const z of [firstScrewZ,firstScrewZ-tipOn.fixingPitch])
+        mark(top,'yn',[latchX,underside,z],'adapter',door.panel);
+      const catchCentre=[latchX,latchY-tipOn.catchOffset,doorRear];
+      mark(door,'zn',catchCentre,'strike','TIP-ON magnet');
       const latch=fitting(top,[latchX,latchY,noseZ],2,1,'latch');
       latch.door=door.panel;
-      latch.space=noseZ-(back?back.z+back.sz/2:-d/2);
-      fitting(door,[latchX,latchY,doorRear],2,-1,'strike');
-      count('latch');count('adapter');count('packer');count('adapterScrew',2);
-      if(shelves.some(p=>p.y+p.sy/2>underside-34))
+      fitting(door,catchCentre,2,-1,'strike');
+      count('latch');count('adapter');count('adapterScrew',2);
+      if(noseZ-tipOn.bodyLength<(back?back.z+back.sz/2:-d/2))
+        issues.push(Plybox.panelName(door)+' needs more depth behind the door for the long TIP-ON adapter.');
+      if(shelves.some(p=>p.y+p.sy/2>underside-tipOn.bodyDrop))
         issues.push(Plybox.panelName(door)+' needs clearance below the top for the push latch. Lower the upper shelf or reduce the shelf count.');
       const free=y=>shelves.every(p=>Math.abs(y-p.y)>t/2+30);
       const offsets=[72,88,56,104,120,136];
@@ -167,5 +175,5 @@ globalThis.PlyJoinery = (() => {
       counts[key]=(counts[key]||0)+qty*kit.instances.length;
     return {plans,counts,issues};
   }
-  return {supplies,processes,notes,faceLayout,modulePlan,designPlan};
+  return {supplies,processes,notes,tipOn,faceLayout,modulePlan,designPlan};
 })();

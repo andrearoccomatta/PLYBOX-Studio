@@ -92,7 +92,6 @@ globalThis.PlyKit = (() => {
         const size=Plybox.partSize(p);
         const id=mod.id+'/'+p.panel;
         schedule.push({id,label:Plybox.panelName(p),qty:1,size,spec:Plybox.finishSpec(p)});
-        if(p.label==='Front')schedule.push({id:id+'-packer',label:'Latch packer',qty:1,size:[90,32,18],spec:{stock:['birch']}});
       }
     }
     return schedule;
@@ -220,7 +219,7 @@ globalThis.PlyKit = (() => {
         'Close the frame':'Clamp the top flush to the uprights. Start the top screws at the same positions as the base screws and compare both front diagonals. Keep the frame supported while completing the rear fixings.',
       'Fit the corner tie rods':'Clamp the cabinet square. Slide the two shallow shoes onto one rod and the two raised shoes onto the other. Add washers and locking nuts loosely. Fix each shoe across its rear corner with two screws. Take up slack evenly and recheck both diagonals before releasing the clamps.',
         'Add the shelves':'Push four stopped pins into the marked faces for each shelf. Slide the shelf in and check all four bearings make contact.',
-        'Position the fronts':'Fit the unsprung hinges and clip on each door. Fit the magnetic TIP-ON under the top on the opposite side and transfer its catch plate to the rear of the door. Adjust the gap, then press to latch and press again to release.'
+        'Position the fronts':'Fit the unsprung hinges and clip on each door. At the free edge, screw the straight TIP-ON adapter directly to the underside of the top. Insert the magnetic latch. Transfer the catch to the rear of the door and check it sits flat before drilling. Adjust the plunger, then press once to latch and again to release.'
       };
       content.append(el('p',detailed?'Workshop prototype · predrilled 18 mm plywood. Use the Drilling map for hole positions.':'Layout preview · '+construction.issues.join(' '),'kit-caption'));
       const ctxCanvas=el('canvas');ctxCanvas.className='build-diagram';ctxCanvas.width=1200;ctxCanvas.height=600;ctxCanvas.setAttribute('role','img');

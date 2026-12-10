@@ -60,13 +60,14 @@ test('saw layout fits a group that height-first placement split over two sheets'
 });
 test('sideboard cuts respect both laminate faces, board thickness and grain',()=>{
   const model=Plybox.build({}),plan=PlyKit.productionPlan(model);
-  assert.equal(plan.panels,14);
+  assert.equal(plan.panels,12);
   assert.deepEqual(plan.batches.map(b=>[b.stock,b.sheets.length]),[[['birch'],2],[['ember'],1]]);
   const placements=plan.batches.flatMap(b=>b.sheets.flatMap(s=>s.cuts.map(c=>c.id)));
-  assert.equal(new Set(placements).size,14);
+  assert.equal(new Set(placements).size,12);
+  assert.ok(placements.every(id=>!id.includes('packer')));
   const mixed=PlyKit.productionPlan(Plybox.build({surfaces:{'0.0.0.top':{yp:'ember'},'0.0.0.base':{yn:'ember'}}}));
   assert.equal(mixed.batches.filter(b=>b.stock.join('/')==='birch/ember').length,1);
   assert.ok(mixed.batches.some(b=>b.stock.join('/')==='ember'));
-  assert.equal(PlyKit.productionPlan(Plybox.build({t:24})).batches.length,3);
+  assert.equal(PlyKit.productionPlan(Plybox.build({t:24})).batches.length,2);
   assert.equal(PlyKit.pack({schedule:rows([[300,1210]])}).oversize.length,1);
 });

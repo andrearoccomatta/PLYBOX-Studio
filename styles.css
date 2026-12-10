@@ -247,6 +247,8 @@ h3 {
   cursor: grabbing
 }
 
+.canvas-area.pan-tool { cursor: move }
+
 .canvas-area canvas {
   position: absolute;
   inset: 0;
@@ -292,6 +294,8 @@ h3 {
 .camera-tools button {
   font-size: 18px
 }
+
+.camera-tools #pan { font-size: 12px; padding: 0 8px }
 
 .camera-tools span {
   height: 16px;

@@ -1,6 +1,7 @@
 // Machined panel faces and cabinet hardware, all dimensions in millimetres.
 globalThis.PlyFabrication=(()=>{
-  const bores={pilot:[2.5,32],bracePilot:[1.25,23],pin:[2.5,8],insert:[4.5,14],cup:[17.5,13]};
+  const bores={pilot:[2.5,32],bracePilot:[1.25,23],pin:[2.5,8],insert:[4.5,14],cup:[17.5,13],
+    adapter:[1.25,10],strike:[1.25,12]};
   function openings(holes){
     const byFace=new Map();
     function add(h,side,shape){
