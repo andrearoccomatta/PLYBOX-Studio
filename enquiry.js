@@ -1,5 +1,13 @@
 // Runs on plybox.xyz. The original Carrd form owns delivery and validation.
 globalThis.PlyEnquiry=(()=>{
+  const scriptBase=document.currentScript.src;
+  function loadReceiptScript(file){
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src=new URL(file,scriptBase).href;
+      script.onload=resolve;script.onerror=()=>{script.remove();reject(Error('PDF unavailable'));};
+      document.head.append(script);
+    });
+  }
   function el(tag,text,cls){
     const n=document.createElement(tag);
     if(text!==undefined)n.textContent=text;
@@ -11,8 +19,28 @@ globalThis.PlyEnquiry=(()=>{
   }
   function download(label,name,text,type){
     const a=el('a',label,'ply-download');
-    a.download=name;a.href=URL.createObjectURL(new Blob([text],{type}));
+    a.download=name;a.href=URL.createObjectURL(text instanceof Blob?text:new Blob([text],{type}));
     return a;
+  }
+  function prepareReceiptDownload(container,data){
+    const status=el('span',undefined,'ply-pdf-status');
+    status.setAttribute('role','status');
+    const retry=el('button','Try PDF again','ply-pdf-retry');retry.type='button';
+    retry.addEventListener('click',prepare);
+    async function prepare(){
+      container.replaceChildren(status);status.textContent='Preparing your PDF…';
+      try{
+        if(!globalThis.PDFLib)await loadReceiptScript('vendor/pdf-lib-1.17.1.min.js');
+        if(!globalThis.PlyReceiptPDF)await loadReceiptScript('receipt-pdf.js?v=1');
+        const blob=await PlyReceiptPDF.create(data);
+        const link=download('Download request summary (PDF)',data.request+'.pdf',blob);
+        container.replaceChildren(link);
+      }catch{
+        status.textContent='Your request is saved. The PDF could not be prepared.';
+        container.append(retry);
+      }
+    }
+    prepare();
   }
   // Reuse the front-elevation geometry from the specification drawing, including
   // repeated modules, finish overrides, feet and corner ties. Give its symbols
@@ -126,7 +154,9 @@ globalThis.PlyEnquiry=(()=>{
         event.preventDefault();event.stopImmediatePropagation();
         postcode.setCustomValidity('Enter a delivery postcode.');postcode.reportValidity();return;
       }
-      update();pending={email:email.value.trim(),brief:message.value};
+      update();
+      pending={name:name.value.trim(),email:email.value.trim(),note:note.value.trim(),
+        postcode:postcode.value.trim().toUpperCase().replace(/\s+/g,' ')};
     },true);
     postcode.addEventListener('input',()=>postcode.setCustomValidity(''));
     update();
@@ -172,14 +202,15 @@ globalThis.PlyEnquiry=(()=>{
       const receipt=el('h1','Quote request received');receipt.tabIndex=-1;
       const response=el('p','We’ll reply to '+pending.email+' with the confirmed price, delivery and lead time. Your furniture will be ordered only after you accept the quote and arrange payment.');
       const ids=el('p','Request '+request+' · Design '+ref,'ply-reference');
-      const copy=download('Download request summary',request+'.txt',
-        'PLYBOX · Quote request received\n\n'+pending.brief+'\n\nWe will reply to '+pending.email+'.','text/plain;charset=utf-8');
+      const copy=el('div',undefined,'ply-pdf-action');
       back.textContent='Reopen your design';
       card.replaceChildren(brand,receipt,ids,response,summary,lines);
       if(drawings)card.append(drawings);
       card.append(copy);
       if(needsFile)card.append(el('p','Keep your design file to attach when PLYBOX replies.'),download('Download design file',ref+'.json',fileData,'application/json'));
       card.append(back);document.title='Quote request received · PLYBOX';
+      prepareReceiptDownload(copy,{...pending,request,ref,title,spec,price,quoted:quote.retail!==null,
+        checks:materialChecks,designUrl:design.href,receivedAt:new Date(),elevation:preview?.svg,logo:mark});
       window.scrollTo(0,0);receipt.focus({preventScroll:true});
     });
     const style=el('style');
@@ -204,6 +235,11 @@ body:has(#ply-enquiry)>.site-wrapper{display:none}
 #ply-enquiry .ply-checks{font:13px/1.5 system-ui;margin:0 0 16px}#ply-enquiry .ply-checks summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}#ply-enquiry .ply-checks p{font-size:13px;margin:6px 0}
 #ply-enquiry .drawing{display:block;width:100%;height:auto;margin:10px 0;border:1px solid #e4e4e4;border-radius:7px}
 #ply-enquiry dt{color:#646464}#ply-enquiry dd{margin:0;color:#292929}#ply-enquiry .ply-download{margin:0 16px 12px 0}
+#ply-enquiry .ply-pdf-action{margin:20px 0 15px}
+#ply-enquiry .ply-pdf-action a,#ply-enquiry .ply-pdf-retry{display:inline-block;box-sizing:border-box;border:0;border-radius:7px;background:#a74741;color:white;padding:11px 16px;margin:0;font:600 14px/1.4 system-ui;text-decoration:none;cursor:pointer}
+#ply-enquiry .ply-pdf-action a:hover,#ply-enquiry .ply-pdf-retry:hover{background:#873a35}
+#ply-enquiry .ply-pdf-status{font:14px/1.5 system-ui;color:#555}
+#ply-enquiry .ply-pdf-retry{margin:6px 0 6px 10px}
 #ply-enquiry #form01{margin:0;width:100%;text-align:left}
 #ply-enquiry #form01 label{display:block;color:#333;font:600 13px/1.4 system-ui;text-align:left;margin:0 0 5px}
 #ply-enquiry #form01 input:not([type=hidden]),#ply-enquiry #form01 textarea{color:#252525;background:#fff;border:1px solid #c8c8c8;border-radius:7px;padding:9px 12px;width:100%;font:16px/1.35 system-ui;text-align:left;box-sizing:border-box}
