@@ -114,8 +114,9 @@ globalThis.PlyKit = (() => {
     const sheets = plan.batches.flatMap(batch => batch.sheets.map(sheet => ({batch,sheet})));
     const el = element;
     const stats = el('div',undefined,'kit-stats');
-    for (const [value,label] of [[model.modules,'Modules'],[plan.panels,'Cut pieces'],
-        [sheets.length,plan.oversize.length ? 'Sheets fitted' : 'Sheets in layout']]) {
+    const counts = [[plan.panels,'Cut pieces'], [sheets.length,plan.oversize.length ? 'Sheets fitted' : 'Sheets in layout']];
+    if (model.modules > 1) counts.unshift([model.modules,'Cabinets']);
+    for (const [value,label] of counts) {
       const stat = el('div');
       stat.append(el('b',String(value)),el('small',label)); stats.append(stat);
     }

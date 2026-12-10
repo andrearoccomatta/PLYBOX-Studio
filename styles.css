@@ -337,6 +337,10 @@ h3 {
   gap: 1px
 }
 
+.readout>[hidden] {
+  display: none
+}
+
 .readout small {
   color: var(--muted);
   font-size: 11px
@@ -580,37 +584,6 @@ select,
   background: #585858;
   color: white;
   border-color: #585858
-}
-
-#repeats {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px
-}
-
-.repeat>span {
-  display: block;
-  color: var(--muted);
-  font-size: 11px;
-  margin-bottom: 5px
-}
-
-.stepper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border: 1px solid var(--line);
-  border-radius: 5px
-}
-
-.stepper button {
-  width: 24px;
-  height: 29px
-}
-
-.stepper output {
-  min-width: 16px;
-  text-align: center
 }
 
 .reset {
@@ -1093,7 +1066,7 @@ th:last-child {
 .kit-open {margin-bottom:7px}
 .kit-links{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .kit-links button{min-height:34px;justify-content:center}
-.kit-stats {display:grid;grid-template-columns:repeat(3,1fr);margin:4px 0 16px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.kit-stats {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:4px 0 16px;border-bottom:1px solid var(--line);padding-bottom:16px}
 .kit-stats b,.kit-stats small {display:block}
 .kit-stats b {font-size:27px;font-weight:550;font-variant-numeric:tabular-nums}
 .kit-stats small,.kit-caption {color:#575757;font-size:13px}

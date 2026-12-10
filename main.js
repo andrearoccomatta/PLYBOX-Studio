@@ -211,29 +211,6 @@
     b.style.setProperty('--color', colour);
     $('swatches').append(b);
   }
-  for (const [key, label] of [
-      ['nx', 'Across'],
-      ['ny', 'High'],
-      ['nz', 'Deep']
-    ]) {
-    const group = node('div', undefined, 'repeat'),
-      step = node('div', undefined, 'stepper');
-    for (const delta of [-1, 1]) {
-      const b = button(delta === 1 ? '+' : '−', () => update({
-        [key]: state[key] + delta
-      }), '');
-      b.id = key + '-' + delta;
-      b.setAttribute('aria-label', (delta === 1 ? 'Increase ' : 'Decrease ') + label.toLowerCase());
-      if (delta === 1) {
-        const out = node('output');
-        out.id = key;
-        step.append(out);
-      }
-      step.append(b);
-    }
-    group.append(node('span', label), step);
-    $('repeats').append(group);
-  }
   $('front').onchange = () => {
     const front = $('front').value;
     let bayMask = state.bayMask;
@@ -366,6 +343,7 @@
     }
     $('finish-label').textContent=current?Plybox.stockName(current):label;
     for(const k of Object.keys(finishes))$('finish-'+k).setAttribute('aria-pressed',String(k===current));
+    showLayoutChoice();
   }
   function panelFinishes() {
     return [...new Set(model.schedule.flatMap(row=>row.spec.stock))];
@@ -463,6 +441,7 @@
       view.setSelection(null);
     }
     chooser.value = selectionKey(selected);
+    showLayoutChoice();
     $('bay-inspector').hidden = !bay;
     if (!bay) return;
     $('bay-title').textContent = (model.modules > 1 ? 'Module ' + (index + 1) + ' · ' : '') + 'Bay ' + (
@@ -494,11 +473,6 @@
       s.style.setProperty('--pct', ((Number(s.value) - Number(s.min)) / (Number(s.max) - Number(s.min)) *
         100) + '%');
       $('num-' + k).value = state[k];
-    }
-    for (const k of ['nx', 'ny', 'nz']) {
-      $(k).value = state[k];
-      $(k + '--1').disabled = state[k] <= 1;
-      $(k + '-1').disabled = state[k] >= bounds[k][1];
     }
     for (const k of ['shelves', 'back']) $(k).checked = state[k];
     $('t').value = state.t;
@@ -543,6 +517,7 @@
       target.replaceChildren(document.createTextNode(v.toLocaleString('en-GB') + ' '), node('em', 'mm'));
     }
     $('total-n').textContent = model.modules;
+    $('cabinet-count').hidden = model.modules === 1;
     put(draftKey, state);
     if (location.hash.startsWith('#v=1&design=') && location.protocol !== 'file:') {
       try {
@@ -553,6 +528,27 @@
   }
   $('undo').onclick = () => travel(undo, redo);
   $('redo').onclick = () => travel(redo, undo);
+  function layoutCabinet() {
+    return surfaceSelection?.id || selected?.id || model.modulesList[0].id;
+  }
+  function showLayoutChoice() {
+    $('legacy-layout').hidden = model.modules === 1;
+    if (model.modules === 1) return;
+    $('layout-count').textContent = 'Layout of ' + model.modules + ' cabinets';
+    const position = model.modulesList.findIndex(m => m.id === layoutCabinet()) + 1;
+    $('use-one-cabinet').textContent = position > 1 ? 'Use cabinet ' + position + ' only' : 'Use first cabinet only';
+  }
+  $('use-one-cabinet').onclick = () => {
+    const prefix = layoutCabinet() + '.';
+    function keepCabinetEntries(entries) {
+      return Object.fromEntries(Object.entries(entries)
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, value]) => ['0.0.0.' + key.slice(prefix.length), value]));
+    }
+    loadDesign({...state, nx:1, ny:1, nz:1,
+      edits:keepCabinetEntries(state.edits), surfaces:keepCabinetEntries(state.surfaces)});
+    notify('Switched to one cabinet. Undo restores the layout.');
+  };
   $('reset').onclick = () => {
     view.latchAll();
     pickSurface(null);
@@ -947,7 +943,7 @@
       intro = node('div', undefined, 'spec-intro');
     const faceFinishes = panelFinishes().map(key=>finishes[key][0]);
     intro.append(node('strong', state.name), node('p', [model.width, model.height, model.depth].join(
-        ' × ') + ' mm overall · ' + model.modules + ' module' + (model.modules === 1 ? '' : 's') +
+        ' × ') + ' mm overall' + (model.modules > 1 ? ' · ' + model.modules + ' cabinets' : '') +
       ' · Panel finishes: ' + faceFinishes.join(' / '), 'muted'));
     body.append(intro);
     const drawing = PlyDrawing(model, state.name);

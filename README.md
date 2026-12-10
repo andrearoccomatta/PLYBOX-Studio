@@ -10,8 +10,8 @@ Open `index.html` in a modern browser. For link sharing or an embedded deploymen
 
 ## Design workflow
 
-- Set module width, height, depth and stock thickness in millimetres. Choose individual front panels with **Choose by bay**.
-- Rotate, zoom or inspect elevations. The overall dimensions include the 20 mm spacers between modules and beneath the assembly.
+- Set cabinet body width, height, depth and stock thickness in millimetres. Choose individual front panels with **Choose by bay**. The overall size includes the 20 mm feet.
+- Older designs with several cabinets reopen with their full layout. To work on one cabinet, pick its bay or panel and use the single-cabinet button at the top of **Configure**. With no selection it uses the first cabinet. Undo restores the layout.
 - Use **Save design** for named versions on the current device. A share link embeds an editable snapshot of the design. JSON export/import moves a design between browsers.
 - Open **Design specification** for a panel schedule, CSV, dimensioned SVG or printable sheet. Dimensions are nominal. Joinery, fixings, kerf, load capacity and fabrication tolerances require workshop review.
 
