@@ -44,7 +44,7 @@
   }
   frame.allow = 'fullscreen; clipboard-write';
   frame.referrerPolicy = 'origin';
-  frame.style.cssText = 'display:block;border:0;width:100%;height:85vh;background:#faf9f6';
+  frame.style.cssText = 'display:block;border:0;width:100%;height:85vh;background:#f5f5f5';
   const landing = document.querySelector('.site-wrapper');
   function display() {
     const shared = location.hash.startsWith('#v=1&design=');
