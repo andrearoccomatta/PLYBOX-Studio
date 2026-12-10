@@ -4,30 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#fafafa">
-  <title>PLYBOX — Furniture Studio</title>
+  <title>Design made-to-measure plywood furniture | PLYBOX Studio</title>
+  <meta name="description" content="Design a plywood sideboard, shelving unit or bedside cabinet in 3D. Choose birch or colour laminate, see a guide price and request a personal quote from PLYBOX.">
+  <link rel="canonical" href="https://plybox.xyz/">
   <link rel="icon" type="image/svg+xml" href="plybox-mark.svg">
-  <link rel="stylesheet" href="styles.css?v=21">
-  <script defer src="model.js?v=21"></script>
-  <script defer src="joinery.js?v=21"></script>
+  <link rel="stylesheet" href="styles.css?v=22">
+  <script defer src="model.js?v=22"></script>
+  <script defer src="joinery.js?v=22"></script>
   <script defer src="scene.js?v=16"></script>
   <script defer src="fabrication.js?v=15"></script>
   <link rel="preload" as="image" href="plywood-face-1k.webp">
   <script defer src="renderer.js?v=16"></script>
   <script defer src="drawing.js?v=15"></script>
   <script defer src="joint-details.js?v=15"></script>
-  <script defer src="workshop.js?v=21"></script>
-  <script defer src="kit.js?v=21"></script>
-  <script defer src="pricing.js?v=21"></script>
-  <script defer src="quote.js?v=21"></script>
-  <script defer src="main.js?v=21"></script>
+  <script defer src="workshop.js?v=22"></script>
+  <script defer src="kit.js?v=22"></script>
+  <script defer src="pricing.js?v=22"></script>
+  <script defer src="quote.js?v=22"></script>
+  <script defer src="main.js?v=22"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="identity"><img class="brand-icon" src="plybox-mark.svg" width="26" height="30" alt=""><b>PLYBOX</b><span class="studio">Furniture
         Studio</span></div>
-    <nav aria-label="Design files"><button id="library" class="quiet" aria-label="My designs" title="My designs"><i data-icon="folder"></i><span>My
+    <nav aria-label="Studio actions"><a class="order-help" href="https://plybox.xyz/?guide=ordering" target="_blank" rel="noopener" aria-label="How to order (opens in a new tab)" title="How to order"><span class="order-help-icon" aria-hidden="true">?</span><span class="order-help-label">How to order</span></a><button id="library" class="quiet" aria-label="My designs" title="My designs"><i data-icon="folder"></i><span>My
           designs</span></button><button id="save" class="quiet" aria-label="Save design" title="Save design"><i data-icon="save"></i><span>Save design</span></button>
-      <button id="price" class="live-quote" aria-label="View kit estimate and request a quote"><span class="live-quote-value"><small id="price-label">Kit estimate</small><strong id="live-price" aria-live="polite" aria-atomic="true">…</strong></span><span class="quote-action">Request quote</span><span class="quote-arrow" aria-hidden="true">&#8599;</span></button>
+      <a id="price" class="live-quote" target="_top" href="https://plybox.xyz/?enquire=1" aria-label="Request a quote"><span class="live-quote-value"><small id="price-label">Kit estimate</small><small class="mobile-quote-label" aria-hidden="true">Request quote</small><strong id="live-price" aria-live="polite" aria-atomic="true">…</strong></span><span class="quote-action">Request quote</span><span class="quote-arrow" aria-hidden="true">&#8599;</span></a>
     </nav>
   </header>
   <main class="workspace">
@@ -106,6 +108,7 @@
           </div>
           <div id="swatches" role="group" aria-label="Finishes"></div>
           <p id="front-scope-help" class="kit-caption">Choose natural birch or laminate for both broad faces. Cut edges show the plywood layers.</p>
+          <p id="finish-comparison" class="finish-comparison" hidden></p>
           <button class="quiet" id="restore-face" hidden>Restore default finish</button>
         </section>
         <section>

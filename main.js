@@ -507,10 +507,14 @@
     $('undo').disabled = !undo.length;
     $('redo').disabled = !redo.length;
     model = build(state);
-    const kitPrice=PlyPricing.estimate(model,whiteStock);
+    const kitPrice=PlyPricing.compareFinishes(model);
     const priceText=PlyPricing.display(kitPrice);
     $('live-price').textContent=priceText;
-    $('price').setAttribute('aria-label','View kit estimate '+priceText+' and request a quote');
+    $('price').href=PlyQuote.requestUrl(state,whiteStock);
+    $('price').setAttribute('aria-label','Request a quote, guide price '+priceText);
+    const comparison=$('finish-comparison');
+    comparison.hidden=kitPrice.birchRetail===null || kitPrice.retail===kitPrice.birchRetail;
+    comparison.textContent=comparison.hidden?'':'Same design in natural birch '+PlyPricing.display({retail:kitPrice.birchRetail})+' · Selected laminate +'+PlyPricing.display({retail:kitPrice.retail-kitPrice.birchRetail});
     $('modal-price').textContent=priceText;
     $('modal-price').previousElementSibling.textContent=kitPrice.review?'Guide price':'Kit estimate';
     $('price-label').textContent=kitPrice.retail===null?'Custom kit':kitPrice.review?'Guide price':'Kit estimate';
@@ -855,7 +859,6 @@
   $('library').onclick = showLibrary;
   const openKit=initial=>PlyKit.show(dialog('Explore your kit'), model, surfaceSelection?.id??selected?.id,download,initial,state.name,whiteStock);
   $('kit').onclick = () => openKit('stock');
-  $('price').onclick=()=>PlyQuote.show(dialog('Your kit estimate'),model,state,whiteStock);
   $('construction-detail').onclick = () => openKit('hardware');
 
   function download(content, type, ext) {
@@ -873,7 +876,7 @@
 
   function share(body) {
     const url = Plybox.designUrl(location.href);
-    url.hash = encode(state);
+    url.hash = Plybox.shareHash(state);
     if(whiteStock)url.searchParams.set('stock','white');
     if (url.protocol === 'file:') {
       notify('Export a design file to share this offline copy.');
@@ -973,7 +976,7 @@
     if(mod){selectBay({id:mod.id,bay:mod.bays.findIndex(b=>b.closed)});pressSelectedDoor();}
   }
   const inspect=query.get('inspect');
-  if(inspect==='price')$('price').click();
+  if(inspect==='price')PlyQuote.show(dialog('Your kit estimate'),model,state,whiteStock);
   if(inspect==='hardware')openKit('hardware');
   if(inspect==='frame'||inspect==='hinge'){
     if(inspect==='hinge'){

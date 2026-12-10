@@ -1284,4 +1284,23 @@ dialog{border:1px solid #dedede;border-radius:16px;box-shadow:0 18px 70px #0002}
 @media(max-width:630px){.topbar nav{gap:2px}.live-quote{margin-left:3px}.stage h1{font-size:clamp(24px,6vw,34px)}}
 
 .quote-action{font-size:12px;font-weight:600;white-space:nowrap}
+.live-quote{text-decoration:none;font-weight:600}
+.mobile-quote-label{display:none}
+.finish-comparison{margin:10px 0 0;padding:9px 11px;border-radius:7px;background:#f5f5f5;color:#424242;font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums}
+@media(max-width:790px){.live-quote #price-label{display:none}.live-quote .mobile-quote-label{display:block}}
 @media(max-width:790px){.quote-action{display:none}}
+
+.order-help{display:inline-flex;align-items:center;justify-content:center;min-height:37px;padding:0 12px;border-radius:9px;color:var(--ink);text-decoration:none;font-weight:600;white-space:nowrap}
+.order-help:hover{background:#ededed}
+.order-help-icon{display:none}
+@media(max-width:760px){
+  .order-help{padding:0;width:34px;min-height:40px}
+  .order-help-label{display:none}
+  .order-help-icon{display:inline-grid;place-items:center;width:17px;height:17px;border:1.5px solid currentColor;border-radius:50%;font:600 12px/1 system-ui,sans-serif}
+}
+@media(max-width:360px){
+  .topbar{padding-inline:8px}
+  .topbar nav{gap:0}
+  .topbar .identity{gap:5px}
+  .topbar .identity b{font-size:21px}
+}

@@ -1,21 +1,23 @@
 globalThis.PlyQuote=(()=>{
-  function show(body,model,state,white=false){
-    const q=PlyPricing.estimate(model,white);
-    const name=document.createElement('h3');name.textContent=state.name;
-    const size=document.createElement('p');
-    size.textContent=[model.width,model.height,model.depth].join(' × ')+' mm · '+model.modules+' module'+(model.modules===1?'':'s');
-    const info=document.createElement('p');
-    info.textContent=q.review?'PLYBOX will review this configuration and confirm the details and delivery before you order.':
-      'Includes finished panels, fittings and assembly instructions. PLYBOX will confirm the final price and delivery to your postcode.';
+  function requestUrl(state,white=false){
     const url=new URL('https://plybox.xyz/');
     url.searchParams.set('enquire','1');
     if(white)url.searchParams.set('stock','white');
-    url.hash=Plybox.encode(state);
-    const action=document.createElement('a');action.className='dark quote-cta';action.href=url.href;action.target='_top';
-    action.textContent='Enquire with PLYBOX';
-    const ref=document.createElement('small');ref.textContent=PlyPricing.reference(state,white);
-    body.classList.add('quote-summary');
-    body.append(name,size,info,action,ref);
+    url.hash=Plybox.shareHash(state);
+    return url.href;
   }
-  return {show};
+  function show(body,model,state,white=false){
+    const summary=Plybox.kitSummary(model);
+    const name=document.createElement('h3');name.textContent=state.name;
+    const size=document.createElement('p');size.textContent=summary.size+' overall';
+    const specification=document.createElement('p');
+    specification.textContent=summary.construction+' · '+summary.finishes;
+    const info=document.createElement('p');
+    info.textContent='Your kit includes cut panels, fittings and assembly instructions. Request a final price with delivery to your postcode.';
+    const action=document.createElement('a');action.className='dark quote-cta';
+    action.href=requestUrl(state,white);action.target='_top';action.textContent='Continue to quote request';
+    const ref=document.createElement('small');ref.textContent='Design '+PlyPricing.reference(state,white);
+    body.classList.add('quote-summary');body.append(name,size,specification,info,action,ref);
+  }
+  return {requestUrl,show};
 })();

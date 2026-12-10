@@ -47,6 +47,12 @@ The sheet layout groups pieces by the two face finishes and finished stock thick
 
 The header shows a live PLYBOX retail estimate. Finished-kit enquiries go through the existing PLYBOX contact form with a link to the design. Oversize panels need an individual quote.
 
+## Ordering guide
+
+[How to order](https://plybox.xyz/?guide=ordering) explains how to measure, select materials, save a design and request a written quote. The studio opens the guide in a new tab so customers can keep working on their design. `ordering.html` also works as a standalone, script-free page. Its sideboard image is a render of the default studio design, including the feet in its stated height.
+
+The custom domain is served by Carrd. Keep the homepage title, description, ordering link and product copy on that host in sync with the studio. This gives visitors useful information even before the configurator loads.
+
 ## Material credit
 
 The locally served face maps are colour-graded derivatives of [Plywood by Rob Tuytel for Poly Haven](https://polyhaven.com/a/plywood), licensed [CC0](https://polyhaven.com/license). The face covers a 500 mm field. The edge map combines photographic strips and a modeled laminate stack. Its layer count is illustrative. The high-resolution face is 4096 × 4096, with a 1024 × 1024 version for constrained devices.

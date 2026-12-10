@@ -326,6 +326,41 @@ globalThis.Plybox = (() => {
       design: JSON.stringify(normalise(p))
     }).toString();
   }
+
+  // A v1 link can omit values in this permanent baseline. Keep these values
+  // independent of the current shop presets so a saved design never changes.
+  const linkDefaults = Object.freeze({
+    w:1260,h:480,d:400,t:18,nx:1,ny:1,nz:1,front:'mixed',bayMask:0,
+    edits:{},surfaces:{},bodyFinish:'birch',frontFacing:null,back:true,
+    shelves:true,finish:'ember',name:'Low sideboard'
+  });
+  function shareHash(input) {
+    const state=normalise(input), changes={};
+    for (const [key,value] of Object.entries(state)) {
+      if (key==='edits' || key==='surfaces') {
+        if (Object.keys(value).length) changes[key]=value;
+      } else if (value!==linkDefaults[key]) changes[key]=value;
+    }
+    return new URLSearchParams({v:'1',design:JSON.stringify(changes)}).toString();
+  }
+  function kitSummary(model) {
+    const panels=model.schedule.filter(row=>!row.round);
+    const count=label=>panels.reduce((n,p)=>n+(p.label===label?p.qty:0),0);
+    const quantity=(n,label)=>n+' '+label+(n===1?'':'s');
+    const batches=new Map();
+    for (const row of panels) {
+      const stock=row.spec.stock.map(stockName).join(' / ');
+      batches.set(stock,(batches.get(stock)||0)+row.qty);
+    }
+    const total=panels.reduce((n,p)=>n+p.qty,0);
+    return {
+      size:[model.width,model.height,model.depth].join(' × ')+' mm',
+      construction:[quantity(model.modules,'module'),quantity(count('Front'),'door'),
+        count('Shelf')+' '+(count('Shelf')===1?'shelf':'shelves'),count('Back')?'Panel back':'Open back'].join(' · '),
+      panels:model.unit[3]+' mm nominal · '+quantity(total,'panel'),
+      finishes:[...batches].map(([name,n])=>name+' × '+n).join(' · ')
+    };
+  }
   function designUrl(href) {
     const url = new URL(href);
     if (url.origin === 'https://andrearoccomatta.github.io' && url.pathname.startsWith('/PLYBOX-Studio/')) {
@@ -339,7 +374,7 @@ globalThis.Plybox = (() => {
     if (fields.get('v') !== '1' || !fields.has('design')) return null;
     try {
       const value = JSON.parse(fields.get('design'));
-      return value && typeof value === 'object' && !Array.isArray(value) ? normalise(value) : null;
+      return value && typeof value === 'object' && !Array.isArray(value) ? normalise({...linkDefaults,...value}) : null;
     } catch {
       return null;
     }
@@ -354,7 +389,7 @@ globalThis.Plybox = (() => {
     directions,broadFaces,faceNames,stockName,defaultFinish,faceFinish,panelName,finishSpec,
     normalise,
     build,
-    encode,designUrl,
+    encode,shareHash,designUrl,kitSummary,
     decode
   };
 })();

@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 for(const name of ['model','kit','pricing'])require('../'+name);
 const price=patch=>PlyPricing.estimate(Plybox.build(patch));
 test('live retail responds to options, finishes and repeats without exposing procurement',()=>{
-  assert.deepEqual(price({}),{retail:1340,review:true});
+  assert.deepEqual(price({}),{retail:1166,review:true});
   assert.ok(price({w:1340}).retail>price({}).retail);
   assert.ok(price({t:24}).retail>price({}).retail);
   assert.ok(price({front:'open'}).retail<price({}).retail);
@@ -10,6 +10,40 @@ test('live retail responds to options, finishes and repeats without exposing pro
   assert.ok(price({nx:2}).retail>price({}).retail && price({nx:2}).retail<2*price({}).retail);
   assert.equal(price({t:12}).review,true);
   assert.equal(price({h:2000,w:1700}).retail,null);
+});
+test('the 2400 mm open cabinet retains the same core when switching to laminate',()=>{
+  const cabinet={w:2400,h:400,d:400,t:18,front:'open',back:false,shelves:false};
+  assert.equal(price({...cabinet,bodyFinish:'birch',finish:'birch'}).retail,876);
+  for(const finish of Object.keys(Plybox.finishes).filter(key=>key!=='birch')){
+    assert.deepEqual(price({...cabinet,bodyFinish:finish,finish}),{retail:1159,review:true});
+  }
+  const custom={...cabinet,nx:2,surfaces:{'1.0.0.top':{yp:'blue'}}};
+  const comparison=PlyPricing.compareFinishes(Plybox.build(custom));
+  assert.equal(comparison.retail,price(custom).retail);
+  assert.equal(comparison.birchRetail,price({...custom,surfaces:{},finish:'birch',bodyFinish:'birch'}).retail);
+  assert.equal(PlyPricing.compareFinishes(Plybox.build({w:2000,h:2000})).birchRetail,null);
+});
+test('adding laminate to previously natural faces never reduces a mixed or repeated design',()=>{
+  for(const nx of [1,2,4]){
+    for(const t of [12,18,24,30]){
+      const base={nx,t,bodyFinish:'birch',finish:'birch'};
+      const top='0.0.0.top',side='0.0.0.left';
+      const stages=[{}, {[top]:{yp:'ember'}}, {[top]:{yp:'ember',yn:'ember'}},
+        {[top]:{yp:'ember',yn:'ember'},[side]:{xp:'blue'}},
+        {[top]:{yp:'ember',yn:'ember'},[side]:{xp:'blue',xn:'ember'}}];
+      const prices=stages.map(surfaces=>price({...base,surfaces}).retail);
+      for(let i=1;i<prices.length;i++)assert.ok(prices[i]>prices[i-1]);
+      assert.ok(price({...base,bodyFinish:'ember',finish:'ember'}).retail>prices[0]);
+    }
+  }
+});
+test('a small laminated kit reflects the minimum without duplicating the first stock charge',()=>{
+  const small={w:400,h:400,d:400,front:'open',back:false,shelves:false};
+  const decorated={...small,bodyFinish:'ember'};
+  const once=price(decorated).retail,twice=price({...decorated,nx:2}).retail;
+  assert.ok(once>price(small).retail);
+  assert.ok(twice>once && twice<2*once);
+  assert.equal(price({...decorated,h:2000,w:1700,back:true}).retail,null);
 });
 const rows=sizes=>sizes.map(([w,h],i)=>({label:String(i),size:[w,h,18],spec:{stock:['birch']},qty:1}));
 test('saw layout fits a group that height-first placement split over two sheets',()=>{
