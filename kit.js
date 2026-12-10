@@ -161,14 +161,14 @@ globalThis.PlyKit = (() => {
           const {batch,sheet}=sheets[page], ctx=diagram.getContext('2d');
           label.textContent='Sheet '+(page+1)+' of '+sheets.length+' · '+Math.round(100*sheet.used/(sheetWidth*sheetHeight))+'% used';
           prev.disabled=page===0; next.disabled=page===sheets.length-1;
-          ctx.fillStyle='#e8e5dc'; ctx.fillRect(0,0,976,488);
+          ctx.fillStyle='#f5f5f5'; ctx.fillRect(0,0,976,488);
           ctx.save(); ctx.scale(.4,.4);
           const names = new Map();
           for (const cut of sheet.cuts) {
             names.set(cut.label,(names.get(cut.label)||0)+1);
             ctx.fillStyle=batch.material==='birch'?'#c7aa80':Plybox.finishes[batch.material][1];
             ctx.fillRect(cut.x,cut.y,cut.width,cut.height);
-            ctx.strokeStyle='#5d584f';ctx.lineWidth=2;ctx.strokeRect(cut.x,cut.y,cut.width,cut.height);
+            ctx.strokeStyle='#595959';ctx.lineWidth=2;ctx.strokeRect(cut.x,cut.y,cut.width,cut.height);
             if (cut.width >= 250 && cut.height >= 100) {
               ctx.fillStyle=batch.material==='birch'?'#292820':'#171712'; ctx.font='32px sans-serif';
               ctx.fillText(cut.label,cut.x+14,cut.y+43,cut.width-28);
@@ -176,9 +176,9 @@ globalThis.PlyKit = (() => {
           }
           const offcut=sheet.free.reduce((largest,r)=>!largest||r.w*r.h>largest.w*largest.h?r:largest,null);
           if(offcut && offcut.w>=250 && offcut.h>=120){
-            ctx.strokeStyle='#81877b';ctx.setLineDash([12,10]);ctx.lineWidth=2;
+            ctx.strokeStyle='#828282';ctx.setLineDash([12,10]);ctx.lineWidth=2;
             ctx.strokeRect(offcut.x+3,offcut.y+3,offcut.w-6,offcut.h-6);
-            ctx.fillStyle='#565c51';ctx.font='30px sans-serif';
+            ctx.fillStyle='#525252';ctx.font='30px sans-serif';
             ctx.fillText('Reusable offcut',offcut.x+12,offcut.y+40,offcut.w-24);
           }
           ctx.restore();
@@ -233,7 +233,7 @@ globalThis.PlyKit = (() => {
         const current=stages[stage],ctx=ctxCanvas.getContext('2d'),active=new Set(current.parts);
         const visible=stages.slice(0,stage+1).flatMap(s=>s.parts);
         const polys=visible.flatMap(part=>{
-          const colour=active.has(part)?[.78,.31,.19]:[.78,.76,.70];
+          const colour=active.has(part)?[.78,.31,.19]:[.76,.76,.76];
           const holes=plan.holes.filter(h=>h.panel===part.panel),fittings=plan.fittings.filter(f=>f.owner===part.panel&&(f.style!=='brace'||stage>=braceStep));
           return PlyView.mesh({pieces:[part],holes,fittings}).map(poly=>poly.detail?poly:{...poly,kind:0,colour});
         });

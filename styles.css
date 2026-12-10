@@ -11,6 +11,7 @@ body {
   --muted: #676767;
   --line: #d9d9d9;
   --accent: #ab4943;
+  --visual-surface: #f5f5f5;
   margin: 0;
   background: #f9f9f9;
   color: var(--ink);
@@ -174,7 +175,7 @@ i[data-icon] {
   flex-direction: column;
   padding: clamp(18px, 3vw, 48px);
   padding-bottom: 13px;
-  background: radial-gradient(ellipse at 48% 42%, #ffffff 6%, #f8f8f8 68%, #f1f1f2 100%);
+  background: var(--visual-surface);
   isolation: isolate
 }
 
@@ -1076,7 +1077,7 @@ th:last-child {
 .kit-page strong {font-size:13px}
 .kit-page button {min-height:35px}
 .stock-diagram,.build-diagram {display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:4px}
-.build-diagram {background:#f0f0f0}
+.stock-diagram,.build-diagram {background:var(--visual-surface)}
 .kit-content h3 {margin:12px 0 0}
 .kit-warning {color:#4b4b4b;background:#efefef;padding:10px;font-size:13px}
 .kit-cost {margin-top:15px;border-top:1px solid var(--line);padding-top:12px}
@@ -1091,7 +1092,7 @@ th:last-child {
 .kit-content td>input {width:64px;padding:4px;border:1px solid var(--line);border-radius:4px}
 .kit-total {display:block;margin-top:14px}
 .kit-instruction {font-size:14px;line-height:1.55}
-.drill-map,.joint-drawing {display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:7px;margin-top:10px;background:#f4f4f4}
+.drill-map,.joint-drawing {display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:7px;margin-top:10px;background:var(--visual-surface)}
 .joint-drawing {max-height:200px}
 .joint-drawing .sheet {fill:#c3c3c3}
 .joint-drawing .steel {fill:#959595}
@@ -1102,7 +1103,7 @@ th:last-child {
 .jd-states button {font:inherit;font-size:11px;font-weight:550;padding:5px 8px;border:0;background:transparent;border-radius:3px;color:#464646}
 .jd-states button[aria-pressed=true] {background:#3a3a3a;color:white}
 .jd-body {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(145px,1fr);align-items:stretch}
-.jd-stage {min-width:0;display:grid;align-items:center;background:#f8f8f8}
+.jd-stage {min-width:0;display:grid;align-items:center;background:var(--visual-surface)}
 .jd-svg.joint-drawing {width:100%;height:auto;max-height:230px;border:0;border-radius:0;background:transparent;margin:0}
 .jd-board,.jd-metal,.jd-dark,.jd-hole,.jd-bolt {stroke:#3f3f3f;stroke-width:1.1;stroke-linejoin:round}
 .jd-metal {fill:#b7b7b7}.jd-dark {fill:#616161}.jd-bolt {fill:#e2e2e2}.jd-hole {fill:#fdfdfd}

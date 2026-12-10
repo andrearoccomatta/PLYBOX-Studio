@@ -260,8 +260,8 @@ globalThis.StudioScene = (() => {
       const wall = -m.depth / 2 - 70,
         reach = 4 * (w + h) / f.scale + m.width + m.depth;
       const wallPaint = ctx.createLinearGradient(0, 0, w, h);
-      wallPaint.addColorStop(0, '#efece2');
-      wallPaint.addColorStop(1, '#c6c3b6');
+      wallPaint.addColorStop(0, '#f5f5f5');
+      wallPaint.addColorStop(1, '#dedede');
       ctx.fillStyle = wallPaint;
       ctx.fillRect(0, 0, w, h);
       // Window light follows the wall plane as the viewer orbits.
@@ -270,11 +270,11 @@ globalThis.StudioScene = (() => {
       ctx.filter='blur(14px)';
       for(let pane=0;pane<2;pane++){
         const x=sillX+pane*330;
-        polygon([[x,110,wall],[x+300,110,wall],[x+730,920,wall],[x+430,920,wall]],'rgba(255,249,224,.34)');
+        polygon([[x,110,wall],[x+300,110,wall],[x+730,920,wall],[x+430,920,wall]],'rgba(255,255,255,.34)');
       }
       ctx.restore();
       const floor=ctx.createLinearGradient(0,0,w,h);
-      floor.addColorStop(0,'#e3d3b9');floor.addColorStop(1,'#baa58a');
+      floor.addColorStop(0,'#e8e8e8');floor.addColorStop(1,'#cfcfcf');
       polygon([
         [-reach, 0, wall],
         [reach, 0, wall],
@@ -285,7 +285,7 @@ globalThis.StudioScene = (() => {
       const end = Math.min(reach, m.width / 2 + 2 * w / f.scale),
         stride = Math.max(1, Math.ceil(4 / f.scale / 160)) * 160;
       ctx.lineWidth = .7;
-      ctx.strokeStyle = 'rgba(107,83,56,.23)';
+      ctx.strokeStyle = 'rgba(83,83,83,.23)';
       for (let i = Math.floor(start / stride); i <= end / stride; i++) {
         const x = i * stride;
         ctx.beginPath();
@@ -303,13 +303,13 @@ globalThis.StudioScene = (() => {
         [reach, 0, wall],
         [reach, 100, wall],
         [-reach, 100, wall]
-      ], '#e4e0d3');
+      ], '#e4e4e4');
       polygon([
         [-reach, 100, wall],
         [reach, 100, wall],
         [reach, 103, wall - 7],
         [-reach, 103, wall - 7]
-      ], '#faf8f2');
+      ], '#f9f9f9');
     }
     ctx.save();
     ctx.filter = 'blur(10px)';
@@ -320,7 +320,7 @@ globalThis.StudioScene = (() => {
       [X, 0, -Z],
       [X + 22, 0, Z + 8],
       [-X + 22, 0, Z + 8]
-    ], 'rgba(63,44,26,.20)');
+    ], 'rgba(35,35,35,.20)');
     ctx.restore();
     for (const kit of m.kits)
       for (const off of kit.instances) {
@@ -332,8 +332,8 @@ globalThis.StudioScene = (() => {
           ctx.translate(x, y);
           ctx.scale(1, Math.max(.14, f.eye[1]));
           const shade = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-          shade.addColorStop(0, 'rgba(49,37,25,.54)');
-          shade.addColorStop(1, 'rgba(49,37,25,0)');
+          shade.addColorStop(0, 'rgba(25,25,25,.54)');
+          shade.addColorStop(1, 'rgba(25,25,25,0)');
           ctx.fillStyle = shade;
           ctx.fillRect(-radius, -radius, 2 * radius, 2 * radius);
           ctx.restore();
