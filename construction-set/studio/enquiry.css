@@ -1,0 +1,28 @@
+#set-enquiry {
+  width: min(530px, calc(100% - 24px)); max-height: 90dvh; padding: 0; margin: auto; overflow: auto;
+  box-sizing: border-box; color: #272624; background: white; border: 1px solid #dcdad6;
+  border-radius: 16px; box-shadow: 0 20px 80px #0003; font: 14px/1.45 system-ui, sans-serif;
+}
+#set-enquiry::backdrop { background: #1b19186b; }
+#set-enquiry form { display: grid; gap: 8px; padding: clamp(18px, 4vw, 28px); }
+#set-enquiry header, #set-enquiry footer { position: static; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0; border: 0; background: white; }
+#set-enquiry h2 { margin: 0; font-size: 25px; line-height: 1.15; letter-spacing: -.045em; }
+#set-enquiry .enquiry-close { border: 1px solid #deddd9; border-radius: 50%; background: white; color: #393735; width: 34px; height: 34px; font-size: 21px; padding: 0; }
+#set-enquiry p { margin: 3px 0 7px; color: #575653; }
+#set-enquiry .enquiry-summary { margin: 8px 0 4px; padding: 10px 14px; border-radius: 10px; background: #f6f5f2; }
+#set-enquiry .enquiry-summary div { display: grid; grid-template-columns: 85px minmax(0,1fr); gap: 10px; padding: 3px 0; align-items: baseline; }
+#set-enquiry dt { color: #65635f; font-size: 12px; } #set-enquiry dd { margin: 0; overflow-wrap: anywhere; }
+#set-enquiry .enquiry-summary div:last-child dd { font-weight: 650; }
+#set-enquiry label { font-size: 13px; font-weight: 600; margin-top: 2px; }
+#set-enquiry input, #set-enquiry textarea { display: block; color: #272624; width: 100%; box-sizing: border-box; min-height: 36px; resize: vertical; padding: 8px 10px; margin: 0; border: 1px solid #c9c7c3; border-radius: 7px; background: white; font: inherit; }
+#set-enquiry .enquiry-primary { text-align: center; display: inline-block; box-sizing: border-box; padding: 10px 14px; background: #934838; color: white; border: 0; border-radius: 7px; font: 600 14px/1.35 system-ui,sans-serif; text-decoration: none; margin-top: 5px; cursor: pointer; }
+#set-enquiry .enquiry-next { display: grid; gap: 8px; }
+#set-enquiry .enquiry-repeat { color: #6d3730; background: #f4eeeb; }
+#set-enquiry [hidden], #set-enquiry .enquiry-status:empty { display: none; }
+#set-enquiry .enquiry-status, #set-enquiry .enquiry-file-hint { font-size: 13px; }
+#set-enquiry details { font-size: 12px; } #set-enquiry summary { cursor: pointer; }
+#set-enquiry details label { display: block; margin: 6px 0; }
+#set-enquiry footer { border-top: 1px solid #e3e2df; margin-top: 5px; padding-top: 10px; }
+#set-enquiry footer small { color: #66635e; } #set-enquiry footer a { color: #853d32; font-size: 13px; }
+#set-enquiry :focus-visible { outline: 2px solid #964533; outline-offset: 2px; }
+@media print { #set-enquiry { display:none !important; } }

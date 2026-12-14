@@ -48,12 +48,16 @@
   const landing = document.querySelector('.site-wrapper');
   function display() {
     const shared = location.hash.startsWith('#v=1&design=');
-    const full = guide || !location.hash || shared;
-    const target = guide?new URL('ordering.html',studio):new URL(studio);
-    for (const key of ['example','inspect','stock','build']) {
+    const setLink = location.hash.startsWith('#set=');
+    const full = guide || !location.hash || shared || setLink;
+    const classic = shared || query.get('studio') === 'classic' || query.has('example');
+    const useSet = !guide && full && (setLink || !classic);
+    if (!guide) document.title = frame.title = useSet ? 'PLYBOX Construction Set Studio' : 'PLYBOX Furniture Studio';
+    const target = guide?new URL('ordering.html',studio):useSet ? new URL('construction-set/studio/',studio) : new URL(studio);
+    for (const key of ['example','inspect','stock','build','layout']) {
       if (query.has(key)) target.searchParams.set(key, query.get(key));
     }
-    if (shared) target.hash = location.hash;
+    if (shared || setLink) target.hash = location.hash;
     const parent = full ? document.body : mount;
     if (frame.parentNode !== parent) {
       mount.replaceChildren();

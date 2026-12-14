@@ -1,0 +1,142 @@
+const assert = require('node:assert/strict');
+const {build,nominalThicknesses} = require('./model');
+
+function checkGeometry(m,checkPairs=true) {
+  assert.equal(m.panels.length, new Set(m.panels.map(p=>p.id)).size);
+  assert.equal(m.nodes.length, new Set(m.nodes.map(p=>p.id)).size);
+  assert.equal(m.counts.panels,m.panels.length);
+  assert.equal(m.panels.length,m.cuts.reduce((s,c)=>s+c.qty,0));
+  assert.equal(m.fittings.inserts,m.fittings.blinds+m.fittings.through);
+  assert.equal(m.fittings.bodies,m.fittings.blinds+2*m.fittings.through);
+  for (const p of m.panels) {
+    assert(p.w>0 && p.d>0 && p.h>0 && Math.min(p.x,p.y,p.z)>=0, p.id);
+    assert(p.length>0 && p.length<=2420 && p.width<=1200 && p.thickness>0,p.id);
+    assert.deepEqual([p.w,p.d,p.h].sort((a,b)=>a-b),[p.width,p.length,p.thickness].sort((a,b)=>a-b),p.id);
+  }
+  if (!checkPairs) return;
+  for (const [i,a] of m.panels.entries()) for(let j=0;j<i;j++) {
+    const b=m.panels[j];
+    const overlap=(k,extent)=>Math.min(a[k]+a[extent],b[k]+b[extent])-Math.max(a[k],b[k]);
+    assert(overlap('x','w')<.00001 || overlap('y','d')<.00001 || overlap('z','h')<.00001,'Panel intersection '+a.id+' / '+b.id);
+  }
+}
+
+// Existing geometry matches the first construction set when no custom dimensions or interiors are requested.
+for (const [heights,size,count] of [
+  [[[1]],{w:396,h:432,d:396},4], [[[1,1]],{w:774,h:432,d:396},5], [[[2,2],[2,2]],{w:774,h:846,d:792},18]
+]) {
+  const m=build({heights,feet:false});
+  assert.deepEqual(m.size,size);assert.equal(m.counts.panels,count);checkGeometry(m);
+}
+
+// Separate rectangles share a supported seam on the upright centre and occupy the same footprint.
+const two=build({heights:[[1,1]],seam:'perBay'});
+assert.equal(two.size.w,774);
+assert.deepEqual(two.panels.filter(p=>p.kind==='horizontal'&&p.level===1).map(p=>[p.x,p.w]),[[0,387],[387,387]]);
+assert.equal(two.fittings.seamKits,2);
+assert.equal(two.nodes.find(n=>n.kind==='seam').insertCount,0);
+checkGeometry(two);
+
+// Feet sit completely on the owning base, including split blanks and footprints with re-entrant corners.
+for (const cfg of [{heights:[[1,2]]},{heights:[[1,0,1],[2,1,1]],seam:'perBay'},
+  {heights:[[2,1,3],[2,3,1]],customSize:true,moduleSize:{w:960,h:480,d:900}}]) {
+  const raised=build(cfg), flat=build({...cfg,feet:false});
+  assert.equal(raised.feetHeight,20);assert.equal(raised.size.h,flat.size.h+20);
+  assert.deepEqual(raised.cuts,flat.cuts);
+  for (const items of ['panels','nodes','cells']) for (const [i,p] of flat[items].entries()) {
+    assert.equal(raised[items][i].z,p.z+20,p.id);
+  }
+  assert.equal(flat.feet.length,0);assert.equal(flat.fittings.footBolts,0);
+  assert.equal(raised.feet.length,new Set(raised.feet.map(f=>f.x+'|'+f.y)).size);
+  for (const key of ['rubberFeet','footInserts','footBolts']) assert.equal(raised.fittings[key],raised.feet.length);
+  for (const f of raised.feet) {
+    const base=raised.panels.find(p=>p.id===f.panelId), r=f.diameter/2;
+    assert.equal(base.surface,'base');assert.equal(base.z,f.z+f.height);
+    assert(f.x-r>=base.x && f.x+r<=base.x+base.w);
+    assert(f.y-r>=base.y && f.y+r<=base.y+base.d);
+  }
+}
+assert.equal(build({heights:[[1,1]]}).feet.length,6);
+assert.equal(build({heights:[[1,1]],seam:'perBay'}).feet.length,8);
+
+const caps=(m,surface)=>m.panels.filter(p=>p.surface===surface).map(p=>[p.firstColumn,p.lastColumn]);
+const mixed=build({heights:[[2,2,2]],seam:'perBay',seams:{top:'continuous',middle:'rightPair',base:'leftPair'}});
+assert.deepEqual(caps(mixed,'top'),[[0,2]]);
+assert.deepEqual(caps(mixed,'middle'),[[0,0],[1,2]]);
+assert.deepEqual(caps(mixed,'base'),[[0,1],[2,2]]);
+checkGeometry(mixed);
+const rising=build({heights:[[1,2,2,1,1]],seams:{middle:'leftPair',top:'continuous'}});
+assert.deepEqual(caps(rising,'middle'),[[0,1],[2,3],[4,4]]); // Partial roof and shared deck use one pattern.
+assert.deepEqual(caps(rising,'top'),[[1,2]]);
+assert.deepEqual(caps(build({heights:[[1,1,1,1,1]],seams:{top:'rightPair'}}),'top'),[[0,0],[1,2],[3,4]]);
+checkGeometry(rising);
+
+// A stepped skyline may contain disconnected rows at the top without disconnecting the base.
+const stepped=build({heights:[[2,1,2]]});
+assert(!stepped.warnings.length);
+assert.deepEqual(stepped.panels.filter(p=>p.kind==='horizontal'&&p.level===2).map(p=>[p.firstColumn,p.lastColumn]),[[0,0],[2,2]]);
+checkGeometry(stepped);
+assert(build({heights:[[1,0,1]]}).warnings.length);
+assert(!build({heights:[[1,0,1],[1,1,1]]}).warnings.length);
+assert(build({heights:[[1],[0,1]]}).warnings.length);
+assert(build({heights:[[],[]]}).warnings.length);
+assert(build({heights:[[12]]}).warnings.length);
+assert.equal(build({heights:[Array(11).fill(1)]}).cells.length,10);
+
+for (const thickness of nominalThicknesses) for (const moduleSize of [
+  {w:240,h:200,d:200}, {w:478.2,h:695.4,d:350.5}, {w:1200,h:1200,d:900}
+]) {
+  for (const shelves of [0,1,3]) {
+    const m=build({heights:[[2,3],[1,2]],thickness,customSize:true,moduleSize,
+      backs:['0:0:0','1:1:0'],frameFinish:'ember',backFinish:'forest',frontFinish:'chalk',
+      finishes:{'DF-0:0:0':'blue','U-0-0-0':'ochre'},
+      bays:{'0:0:0':{front:'drawer',shelves},'1:1:0':{front:'door',shelves},'1:0:0':{front:'drawer',shelves}}});
+    assert(!m.warnings.length);checkGeometry(m);
+    const p=id=>m.panels.find(p=>p.id===id);
+    assert.equal(p('B-0:0:0').finish,'forest');assert.equal(p('DF-0:0:0').finish,'blue');
+    assert.equal(p('U-0-0-0').finish,'ochre');assert.equal(p('D-1:1:0').finish,'chalk');
+    assert.equal(m.counts.drawers,2);assert.equal(m.counts.doors,1);
+    const installed=m.cells.reduce((qty,c)=>qty+(c.front==='drawer' ? Math.min(shelves,c.maxShelves) : c.front==='door' ? shelves : 0),0);
+    assert.equal(m.counts.shelves,installed);assert.equal(m.fittings.shelfPins,4*installed);
+    assert.equal(m.counts.backs,2);assert.equal(m.fittings.runnerPairs,2);assert.equal(m.fittings.latches,1);
+    assert.equal(p('B-1:1:0').y,moduleSize.d);
+    assert(p('D-1:1:0').y>p('B-1:1:0').y);assert(p('B-0:0:0').y>p('DF-0:0:0').y);
+    assert.equal(m.panels.filter(p=>p.kind.startsWith('drawer')).length,12);
+    assert.equal(m.counts.drawerDecks,2);assert.equal(m.fittings.deckFixings,8);
+    for (const cell of m.cells.filter(c=>c.front==='drawer')) {
+      const deck=p('T-'+cell.id),face=p('DF-'+cell.id);
+      assert.equal(deck.kind,'fixedShelf');assert.equal(deck.finish,'ember');
+      assert(Math.abs(deck.z-face.z-face.h-3)<.0001,'3 mm clearance over moving front');
+      assert(Math.abs(deck.z-cell.z-Math.min(260,cell.h*.46))<=.0051);
+      for (const s of m.panels.filter(p=>p.cellId===cell.id && p.kind==='shelf'))
+        assert(s.z>=deck.z+deck.h+19.99);
+      const seats=m.deckFixings.filter(f=>f.shelfId===deck.id);assert.equal(seats.length,4);
+      for (const seat of seats) {
+        const upright=p(seat.panelId);
+        assert.equal(upright.kind,'upright'); assert(Math.abs(seat.x-(seat.face==='+x'?upright.x+upright.w:upright.x))<.001);
+        assert.equal(seat.z,deck.z);assert(seat.y>deck.y && seat.y<deck.y+deck.d);
+        assert(Math.abs(seat.sidePosition[2]-(deck.z-7))<.001);
+        assert(Math.abs(seat.undersidePosition[0]-(seat.face==='+x'?deck.x+9:deck.x+deck.w-9))<.001);
+        assert.equal(seat.undersidePosition[2],deck.z);
+      }
+    }
+  }
+}
+const oldSize=build({heights:[[1]],thickness:24,customSize:false,moduleSize:{w:1000,h:900,d:850}});
+assert.deepEqual(oldSize.size,{w:396,h:464,d:396});
+const singleRear=build({heights:[[],[0,0,1]]});
+assert.deepEqual(singleRear.size,{w:396,h:452,d:396});
+assert.equal(singleRear.cells[0].outward,1);
+
+// Maximum front and rear elevations with irregular stock seams and individual furnishings.
+const elevation=Array(10).fill(10), bays={},backs=[];
+for(let r=0;r<2;r++) for(let c=0;c<10;c++) for(let k=0;k<10;k++) {
+  const id=[r,c,k].join(':');backs.push(id);bays[id]={front:k%2?'door':'drawer',shelves:2};
+}
+const assembly=build({heights:[elevation,elevation],backs,bays,thickness:18});
+assert.deepEqual(assembly.size,{w:3798,h:4178,d:792});
+assert.equal(assembly.counts.cells,200);assert.equal(assembly.counts.uprights,220);
+assert.equal(assembly.counts.shelves,400);assert.equal(assembly.fittings.depthSeams,110);
+assert(assembly.reviewNotes.some(s=>s.includes('2420')));assert.equal(assembly.fittings.seamKits,22);
+checkGeometry(assembly,false);
+console.log('Construction Set model passed grid, seam, stock, thickness, bidirectional fitting and 200-bay tests.');
