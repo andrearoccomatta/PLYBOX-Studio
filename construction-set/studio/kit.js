@@ -249,7 +249,7 @@ globalThis.SetKit = (() => {
     seam:['Panel seam','Two horizontal blanks meet above the upright. Confirm the bearing and seam fitting on a physical sample.'],
     back:['Removable back','Each back serves one opening. Seat the lower pins in the base. Retract the upper catches, tilt the back into place and release into the underside sockets. Trial fit before production.'],
     door:['Inset door','Check the inset hinge and push latch against the door thickness, reveals and shelf positions.'],
-    drawer:['Drawer and lift-off cover','A stationary panel closes the top of the drawer. It rests on four flat supports and can lift or slide. A pair of runners carries the drawer beneath it. Check travel and clearance with the selected fittings.'],
+    drawer:['Drawer and lift-off cover','A stationary panel closes the top of the drawer. Lift it off the Sekura 2 supports to access the drawer. The outer rail stays on the upright while the inner rail travels with the drawer. Check travel and clearance with the selected fittings.'],
     foot:['Rubber foot','The Ø38 × 20 mm rubber foot follows the Furniture Studio’s Adam Hall 4909 detail. An M6 bolt secures it to an insert in the underside of the base. Select the insert and bolt lengths for the measured board thickness.'],
     depth:['Depth splice','The rear run meets the front run along a pair of upright edges. Check the proposed splice and lateral stability with panels removed.']
   };
@@ -257,21 +257,11 @@ globalThis.SetKit = (() => {
     const svg=drawing(310,122,joints[type][0]+' section, schematic');
     const timber='#d2b791',metal='#515956',accent='#a95343';
     const wood=(x,y,w,h)=>rec(x,y,w,h,timber,{stroke:'#7a6853','stroke-width':1});
-    if(['blind','through','seam'].includes(type)){
+    if(['through','seam'].includes(type)){
       svg.append(wood(31,47,type==='seam'?123:248,14));
       if(type==='seam')svg.append(wood(157,47,122,14));
       svg.append(wood(147,61,16,51));if(type==='through')svg.append(wood(147,8,16,39));
       svg.append(line(155,17,155,105,{stroke:accent,'stroke-width':2,'stroke-dasharray':'4 4'}));
-    }else if(type==='back'){
-      svg.append(wood(50,16,188,10),wood(50,99,188,10),line(206,91,191,36,{stroke:accent,'stroke-width':5}),line(206,98,206,89,{stroke:metal,'stroke-width':4}),line(204,26,204,42,{stroke:metal,'stroke-width':2,'stroke-dasharray':'3 3'}));
-    }else if(type==='drawer'){
-      svg.append(wood(52,15,12,87),wood(245,15,12,87),wood(65,22,179,9),rec(65,31,9,4,metal),rec(235,31,9,4,metal),
-        wood(77,39,9,45),wood(225,39,9,45),wood(77,83,157,7),rec(66,62,9,15,metal),rec(236,62,8,15,metal));
-    }else if(type==='foot'){
-      svg.append(wood(50,27,210,25),rec(150,36,10,16,metal),rec(128,52,54,29,'#393b38',{rx:4}),
-        rec(153,43,4,33,'#a8aaa6'),rec(146,73,18,4,'#a8aaa6',{rx:1}));
-    }else if(type==='door'){
-      svg.append(wood(72,14,16,91),wood(93,85,136,16),rec(86,59,11,13,metal),line(93,64,115,89,{stroke:metal,'stroke-width':7}),rec(109,86,23,8,metal));
     }else{
       svg.append(wood(32,55,122,18),wood(156,55,122,18),rec(116,47,78,7,metal),line(155,37,155,90,{stroke:accent,'stroke-dasharray':'4 3'}));
     }
@@ -280,9 +270,42 @@ globalThis.SetKit = (() => {
   function jointView(root,model,config){
     const f=model.fittings,available=['blind'];
     for(const [test,id] of [[f.through,'through'],[f.seamKits,'seam'],[f.backKits,'back'],[f.hinges,'door'],[f.runnerPairs,'drawer'],[f.rubberFeet,'foot'],[f.depthSeams,'depth']])if(test)available.push(id);
-    const choose=el('select'),holder=el('div',undefined,'sk-joint');choose.setAttribute('aria-label','Joint detail');
-    for(const id of available)choose.add(new Option(joints[id][0],id));
-    function refresh(){const id=choose.value;holder.replaceChildren(jointDrawing(id),para(joints[id][1]),note('Schematic section · prototype detail'));
+    const grid=el("div",undefined,"sk-gallery");
+    const plates={
+      foot:['rubber-foot','Exploded foot and assembled section through the M6 fixing'],
+      blind:['frame-corner','Captive screw seated in the blind insert'],
+      back:['removable-back','Upper release and lower locating pin'],
+      door:['inset-door','Inside the open door and hinge cup section'],
+      drawer:['drawer-cover','Partially withdrawn drawer, exposed runner and Sekura 2 support']
+    };
+    function graphic(id,full=false){
+      if(!plates[id])return jointDrawing(id);
+      const image=el('img');
+      image.src='joints/'+plates[id][0]+(full?'.webp':'-card.webp');
+      image.alt=plates[id][1];
+      return image;
+    }
+    function enlarge(id,trigger){
+      const dialog=el('dialog',undefined,'sk-dialog sk-detail');
+      dialog.setAttribute('aria-label',joints[id][0]);
+      const header=el('div',undefined,'sk-header'),holder=el('div',undefined,'sk-body');
+      const close=btn('×',()=>dialog.close(),'sk-close');
+      close.setAttribute('aria-label','Close detail');
+      const view=el('div',undefined,'sk-viewport');
+      view.append(graphic(id,true));
+      header.append(el('h2',joints[id][0]));
+      if(plates[id]){
+        const zoom=btn('Zoom in',()=>{
+          const large=view.classList.toggle('is-large');
+          zoom.textContent=large?'Fit view':'Zoom in';
+        });
+        header.append(zoom);
+      }
+      header.append(close);
+      holder.append(view,para(joints[id][1]));
+      if(model.thickness===12 && (id==='door'||id==='foot')){
+        holder.append(note(id==='door'?'The 13 mm cup bore shown requires a different hinge for a 12 mm door.':'The 13 mm insert shown is too long for a 12 mm base. Sample-fit a shallow fixing.'));
+      }
       if(id==='blind'||id==='through'){
         const link=el('a','Open 3D connector study ↗');link.href='../joint-study.html';
         if(location.protocol==='http:' && navigator.serviceWorker?.controller?.scriptURL===new URL('offline-worker.js',location.href).href){
@@ -290,11 +313,24 @@ globalThis.SetKit = (() => {
         }
         link.target='_blank';link.rel='noopener';holder.append(link);
       }
+      dialog.append(header,holder);
+      (document.fullscreenElement||document.body).append(dialog);
+      dialog.onclick=e=>{if(e.target===dialog)dialog.close();};
+      dialog.onclose=()=>{dialog.remove();trigger.focus({preventScroll:true});};
+      dialog.showModal();
+    }
+    for(const id of [...Object.keys(plates),...available.filter(id=>!plates[id])]){
+      const card=btn('',()=>enlarge(id,card),'sk-plate');
+      card.setAttribute('aria-haspopup','dialog');
+      const caption=el('span',joints[id][0]);
+      caption.append(el('b','↗'));
+      card.append(graphic(id),caption);
+      grid.append(card);
     }
     const actions=el('div',undefined,'sk-buttons');
     actions.append(btn('Print workshop pack',()=>printSpec(model,config,true)),btn('Export hardware CSV',()=>download(
       csv(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity])),'text/csv;charset=utf-8','PLYBOX-trial-hardware.csv')));
-    choose.onchange=refresh;root.append(choose,holder,el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity])),actions);refresh();
+    root.append(el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity ])),actions,el('h3','Joint details'),note('Reference details for 18 mm ply. Select a drawing to enlarge it. The schedule above lists the fittings in your design.'),grid);
   }
   function drillingView(root,model){
     const allStations=stationsByPanel(model);
