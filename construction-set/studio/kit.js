@@ -13,16 +13,16 @@ globalThis.SetKit = (() => {
     ['bodies','Frame connector body',3.5],['blinds','Single-sided insert',1.2],['through','Shared insert',1.8],
     ['seamKits','Panel seam fitting set',6],['depthSeams','Frame depth splice set',9],
     ['backKits','Back locating and release set',8],['hinges','Inset door hinge and plate',10],
-    ['latches','Door push latch and catch',7],['runnerPairs','Pair of drawer runners',34],['shelfPins','Shelf support pin',0.45],
-    ['deckFixings','Locking support for drawer cover',1.25],
+    ['latches','Door push latch and catch',7],['runnerPairs','Pair of drawer runners',34],
+    ['shelfSupports','Sekura 2 shelf support (25100)',0.45],
     ['rubberFeet','Rubber foot · Ø38 × 20 mm',2],['footInserts','M6 timber insert for foot',0.8],
     ['footBolts','M6 button-head foot bolt',0.4]
   ];
   const reviewNote=p=>p.kind==='back'?'Provisional back blank. Confirm catch fit and removal clearance.':
     p.kind.startsWith('drawer')?'Confirm runner specification, drawer clearance and joinery.':
     p.kind==='door'?'Confirm finished door clearance, hinge bore and latch positions.':
-    p.kind==='fixedShelf'?'Stationary cover above drawer. Check locking supports and running clearance.':
-    p.kind==='shelf'?'Check support-pin and shelf clearances.':'Confirm measured stock, joint locations and machining.';
+    p.kind==='fixedShelf'?'Lift-off cover. Check movement and drawer clearance.':
+    p.kind==='shelf'?'Check shelf fit on four flat supports.':'Confirm measured stock, joint locations and machining.';
   const hardware=model=>fittingList.map(([id,name,rate])=>({id,name,rate,quantity:model.fittings[id]||0})).filter(x=>x.quantity);
   const cachedPrices=new WeakMap(),cachedLayouts=new WeakMap();
 
@@ -111,11 +111,10 @@ globalThis.SetKit = (() => {
       const p=panels.get(f.panelId);
       put(p.id,{id:f.id,face:'Underside',u:distance(f.x-p.x),v:distance(f.y-p.y),label:'Rubber foot insert centre'});
     }
-    for(const s of model.deckFixings){
-      const p=panels.get(s.panelId),cover=panels.get(s.shelfId);
-      const [,y,z]=s.sidePosition,[underX,underY]=s.undersidePosition;
-      put(p.id,{id:s.id,face:s.face==='+x'?'Right (+X)':'Left (−X)',u:distance(y-p.y),v:distance(z-p.z),label:'Drawer-cover support fixing · trial position'});
-      put(cover.id,{id:s.id,face:'Underside',u:distance(underX-cover.x),v:distance(underY-cover.y),label:'Drawer-cover underside fixing · trial position'});
+    for(const s of model.shelfSupports){
+      const p=panels.get(s.panelId);
+      const [,y,z]=s.sidePosition;
+      put(p.id,{id:s.id,face:s.face==='+x'?'Right (+X)':'Left (−X)',u:distance(y-p.y),v:distance(z-p.z),label:'Sekura 2 support, '+String.fromCharCode(216)+s.boreDiameter+' mm x '+s.boreDepth+' mm (trial)'});
     }
     return result;
   }
@@ -250,7 +249,7 @@ globalThis.SetKit = (() => {
     seam:['Panel seam','Two horizontal blanks meet above the upright. Confirm the bearing and seam fitting on a physical sample.'],
     back:['Removable back','Each back serves one opening. Seat the lower pins in the base. Retract the upper catches, tilt the back into place and release into the underside sockets. Trial fit before production.'],
     door:['Inset door','Check the inset hinge and push latch against the door thickness, reveals and shelf positions.'],
-    drawer:['Drawer and fixed cover','A stationary panel closes the top of the drawer. Four locking supports attach it to the uprights. A pair of runners carries the drawer beneath it. Check travel and clearance with the selected fittings.'],
+    drawer:['Drawer and lift-off cover','A stationary panel closes the top of the drawer. It rests on four flat supports and can lift or slide. A pair of runners carries the drawer beneath it. Check travel and clearance with the selected fittings.'],
     foot:['Rubber foot','The Ø38 × 20 mm rubber foot follows the Furniture Studio’s Adam Hall 4909 detail. An M6 bolt secures it to an insert in the underside of the base. Select the insert and bolt lengths for the measured board thickness.'],
     depth:['Depth splice','The rear run meets the front run along a pair of upright edges. Check the proposed splice and lateral stability with panels removed.']
   };
@@ -331,8 +330,8 @@ globalThis.SetKit = (() => {
         (model.feet.length?' Fit the inserts from the underside and bolt on the rubber feet before standing the base on the floor.':'')],
       ['Build the frame',p=>p.kind==='upright'||p.kind==='horizontal'&&p.level>0,'Build one tier at a time. Check the outer dimensions and diagonals as the shared uprights and horizontals go together.'],
       ['Fit the backs',p=>p.kind==='back','Fit each removable back in its designated bay. Check that the catches remain reachable.'],
-      ['Install the drawer covers',p=>p.kind==='fixedShelf','Mount the four locking supports and secure each stationary cover above the drawer opening.'],
-      ['Fit the adjustable shelves',p=>p.kind==='shelf','Set the support pins at a common height and check the shelf seats on all four.'],
+      ['Install the drawer covers',p=>p.kind==='fixedShelf','Rest the cover on four supports. Check that the drawer travels freely without moving the cover.'],
+      ['Fit the adjustable shelves',p=>p.kind==='shelf','Press four supports into the uprights at the same height. Rest the shelf on all four flat pads.'],
       ['Install drawers and doors',p=>p.kind==='door'||p.kind.startsWith('drawer'),'Fit the selected opening hardware. Check front alignment and travel against the adjacent bays.']
     ].filter(s=>model.panels.some(s[1]));
   }

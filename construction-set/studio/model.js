@@ -80,9 +80,9 @@
     const columns=heights[0].length, tiers=Math.max(...heights.flat()), runs=heights.filter(r=>r.some(Boolean)).length;
     const feetHeight=cfg.feet!==false && firstCol!==-1 ? rubberFoot.height : 0;
     const xAt=c=>round((c-firstCol)*pitchX), yAt=r=>round((r-firstRun)*d), zAt=k=>round(feetHeight+k*pitchZ);
-    const panels=[], cells=[], nodes=[], depthConnections=[], feet=[], deckFixings=[], cutsBySpec=new Map();
+    const panels=[], cells=[], nodes=[], depthConnections=[], feet=[], shelfSupports=[], cutsBySpec=new Map();
     const counts={cells:0,panels:0,structural:0,uprights:0,shortHorizontals:0,longHorizontals:0,squares:0,longs:0,backs:0,shelves:0,drawerDecks:0,doors:0,drawers:0};
-    const fittings={bodies:0,inserts:0,blinds:0,through:0,depthSeams:0,backKits:0,seamKits:0,hinges:0,latches:0,runnerPairs:0,shelfPins:0,deckFixings:0,rubberFeet:0,footInserts:0,footBolts:0};
+    const fittings={bodies:0,inserts:0,blinds:0,through:0,depthSeams:0,backKits:0,seamKits:0,hinges:0,latches:0,runnerPairs:0,shelfSupports:0,rubberFeet:0,footInserts:0,footBolts:0};
     const frameFinish=finish(cfg.frameFinish,'birch'), backFinish=finish(cfg.backFinish,'birch'), frontFinish=finish(cfg.frontFinish,'birch');
     const backs=new Set(Array.isArray(cfg.backs) ? cfg.backs : []);
 
@@ -191,6 +191,16 @@
           return panel(prefix+'-'+id,kind,name,[x+dx,run===0?y+dy:y+d-dy-pd,z+dz],[pw,pd,ph],
             grain,stock,colour,{run,col,tier,cellId:id,outward:cell.outward,...extra});
         }
+        // Sekura 2 (25100). Only the upright is bored. Stagger shared faces.
+        function supportPanel(p) {
+          const setback=Math.min(col%2?76:40,p.d/3);
+          for (const side of [0,1]) for (const [index,depth] of [setback,p.d-setback].entries()) {
+            const xSeat=round(x+side*widthClear), ySeat=round(p.y+depth);
+            shelfSupports.push({id:'K-'+p.id+'-'+side+'-'+index,panelId:'U-'+run+'-'+(col+side)+'-'+tier,shelfId:p.id,
+              face:side?'-x':'+x',x:xSeat,y:ySeat,z:p.z,
+              sidePosition:[xSeat,ySeat,round(p.z-5)],boreDiameter:5,boreDepth:8.5});
+          }
+        }
         if (back) {
           addBayPanel('B','back','Removable back',1,d-6,1,widthClear-2,6,heightClear-2,'z','y',backFinish,
             {illustrative:true,openingWidth:widthClear,openingHeight:heightClear,note:'Provisional blank. Confirm stock, release catches and clearance.'});
@@ -214,17 +224,8 @@
           addBayPanel('DB','drawerBack','Drawer box back',13+wall,dy+runnerLength-wall,drawerZ+floor,innerWidth-2*wall,wall,wallH,'x','y','birch');
           addBayPanel('DU','drawerBase','Drawer bottom',13,dy,drawerZ,innerWidth,runnerLength,floor,'x','z','birch');
           const coverDepth=d-5-(back?14:8);
-          const cover=addBayPanel('T','fixedShelf','Fixed drawer cover',.5,5,coverLevel,widthClear-1,coverDepth,thickness,'x','z',frameFinish);
-          // Stagger bearings on opposite sides of a shared upright. The workshop
-          // transfers the selected locking fitting's pilot pattern from each seat.
-          const setback=Math.min(col%2?76:40,coverDepth/3);
-          for (const side of [0,1]) for (const [index,bearingY] of [cover.y+setback,cover.y+cover.d-setback].entries()) {
-            const xSeat=round(x+side*widthClear), ySeat=round(bearingY);
-            const undersideX=round(side ? cover.x+cover.w-9 : cover.x+9);
-            deckFixings.push({id:'K-'+id+'-'+side+'-'+index,panelId:'U-'+run+'-'+(col+side)+'-'+tier,shelfId:cover.id,
-              face:side?'-x':'+x',x:xSeat,y:ySeat,z:cover.z,
-              sidePosition:[xSeat,ySeat,round(cover.z-7)],undersidePosition:[undersideX,ySeat,cover.z]});
-          }
+          const cover=addBayPanel('T','fixedShelf','Lift-off drawer cover',.5,5,coverLevel,widthClear-1,coverDepth,thickness,'x','z',frameFinish);
+          supportPanel(cover);
           counts.drawerDecks++;
           counts.drawers++; fittings.runnerPairs++;
         }
@@ -232,9 +233,9 @@
         const shelfDepth=d-inset-(back?14:8);
         for (let i=0;i<shelves;i++) {
           const gap=(heightClear-shelfZoneBottom-shelves*thickness)/(shelves+1);
-          addBayPanel('S'+(i+1),'shelf','Adjustable shelf',1.5,inset,
+          const shelf=addBayPanel('S'+(i+1),'shelf','Adjustable shelf',1.5,inset,
             shelfZoneBottom+(i+1)*gap+i*thickness,widthClear-3,shelfDepth,thickness,'x','z',frameFinish);
-          counts.shelves++; fittings.shelfPins+=4;
+          supportPanel(shelf); counts.shelves++;
         }
       }
     }
@@ -247,7 +248,7 @@
       for (const boundary of boundaries) depthConnections.push({tier,boundary});
     }
     fittings.depthSeams=depthConnections.length;
-    fittings.deckFixings=deckFixings.length;
+    fittings.shelfSupports=shelfSupports.length;
     fittings.rubberFeet=fittings.footInserts=fittings.footBolts=feet.length;
     counts.cells=cells.length; counts.panels=panels.length;
     counts.structural=counts.uprights+counts.shortHorizontals+counts.longHorizontals;
@@ -257,7 +258,7 @@
     if (fittings.seamKits) reviewNotes.push('Panel edges meet over the centre of each shared upright. Confirm the separate seam joint before manufacture.');
     if (counts.backs) reviewNotes.push('The 6 mm removable back and its 1 mm perimeter clearance are provisional until a catch is tried in the finished stock.');
     if (counts.drawers) reviewNotes.push('Drawer widths allow 13 mm per side. Confirm the runners, machining and opening clearance with the workshop.');
-    if (counts.drawerDecks) reviewNotes.push('Fit the cover on four locking shelf supports. Transfer the selected support pattern to the uprights and underside of the cover.');
+    if (shelfSupports.length) reviewNotes.push('Sekura 2 supports allow lift-off. Check bore depth, panel movement and drawer clearance on a sample before production.');
     if (shelvesLimited) reviewNotes.push('Adjustable shelves have been limited to allow at least 20 mm between panels in short openings.');
     if (feetHeight && thickness===12) reviewNotes.push('A 13 mm foot insert is too long for this 12 mm base. Select and sample-fit a matching shallow M6 fixing before drilling.');
     if (counts.doors && thickness===12) reviewNotes.push('The reference hinge needs a 13 mm cup bore. Select a hinge suitable for the 12 mm door and confirm the mounting pattern before machining.');
@@ -267,7 +268,7 @@
     if (thickness!==18) reviewNotes.push('Check connector embedment in the selected core before machining.');
     const size=panels.reduce((v,p)=>({w:Math.max(v.w,round(p.x+p.w)),h:Math.max(v.h,round(p.z+p.h)),d:Math.max(v.d,round(p.y+p.d))}),{w:0,h:0,d:0});
     return {heights,thickness,moduleSize,blank:standard,pitchX,pitchZ,widthClear,heightClear,longLength:round(2*w-thickness),
-      columns,tiers,runs,panels,cells,nodes,depthConnections,feetHeight,feet,deckFixings,cuts:[...cutsBySpec.values()],fittings,counts,size,warnings,reviewNotes};
+      columns,tiers,runs,panels,cells,nodes,depthConnections,feetHeight,feet,shelfSupports,cuts:[...cutsBySpec.values()],fittings,counts,size,warnings,reviewNotes};
   }
   const api={build,maxColumns,maxTiers,nominalThicknesses,finishIds,limits};
   if (scope) scope.SetModel=api;

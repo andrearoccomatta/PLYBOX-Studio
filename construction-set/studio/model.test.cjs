@@ -1,3 +1,4 @@
+const test = require('node:test');
 const assert = require('node:assert/strict');
 const {build,nominalThicknesses} = require('./model');
 
@@ -97,12 +98,12 @@ for (const thickness of nominalThicknesses) for (const moduleSize of [
     assert.equal(p('U-0-0-0').finish,'ochre');assert.equal(p('D-1:1:0').finish,'chalk');
     assert.equal(m.counts.drawers,2);assert.equal(m.counts.doors,1);
     const installed=m.cells.reduce((qty,c)=>qty+(c.front==='drawer' ? Math.min(shelves,c.maxShelves) : c.front==='door' ? shelves : 0),0);
-    assert.equal(m.counts.shelves,installed);assert.equal(m.fittings.shelfPins,4*installed);
+    assert.equal(m.counts.shelves,installed);assert.equal(m.fittings.shelfSupports,4*(installed+2));
     assert.equal(m.counts.backs,2);assert.equal(m.fittings.runnerPairs,2);assert.equal(m.fittings.latches,1);
     assert.equal(p('B-1:1:0').y,moduleSize.d);
     assert(p('D-1:1:0').y>p('B-1:1:0').y);assert(p('B-0:0:0').y>p('DF-0:0:0').y);
     assert.equal(m.panels.filter(p=>p.kind.startsWith('drawer')).length,12);
-    assert.equal(m.counts.drawerDecks,2);assert.equal(m.fittings.deckFixings,8);
+    assert.equal(m.counts.drawerDecks,2);
     for (const cell of m.cells.filter(c=>c.front==='drawer')) {
       const deck=p('T-'+cell.id),face=p('DF-'+cell.id);
       assert.equal(deck.kind,'fixedShelf');assert.equal(deck.finish,'ember');
@@ -110,14 +111,13 @@ for (const thickness of nominalThicknesses) for (const moduleSize of [
       assert(Math.abs(deck.z-cell.z-Math.min(260,cell.h*.46))<=.0051);
       for (const s of m.panels.filter(p=>p.cellId===cell.id && p.kind==='shelf'))
         assert(s.z>=deck.z+deck.h+19.99);
-      const seats=m.deckFixings.filter(f=>f.shelfId===deck.id);assert.equal(seats.length,4);
+      const seats=m.shelfSupports.filter(f=>f.shelfId===deck.id);assert.equal(seats.length,4);
       for (const seat of seats) {
         const upright=p(seat.panelId);
         assert.equal(upright.kind,'upright'); assert(Math.abs(seat.x-(seat.face==='+x'?upright.x+upright.w:upright.x))<.001);
         assert.equal(seat.z,deck.z);assert(seat.y>deck.y && seat.y<deck.y+deck.d);
-        assert(Math.abs(seat.sidePosition[2]-(deck.z-7))<.001);
-        assert(Math.abs(seat.undersidePosition[0]-(seat.face==='+x'?deck.x+9:deck.x+deck.w-9))<.001);
-        assert.equal(seat.undersidePosition[2],deck.z);
+        assert(Math.abs(seat.sidePosition[2]-(deck.z-5))<.001);
+        assert.ok(!('undersidePosition' in seat));
       }
     }
   }
@@ -140,3 +140,21 @@ assert.equal(assembly.counts.shelves,400);assert.equal(assembly.fittings.depthSe
 assert(assembly.reviewNotes.some(s=>s.includes('2420')));assert.equal(assembly.fittings.seamKits,22);
 checkGeometry(assembly,false);
 console.log('Construction Set model passed grid, seam, stock, thickness, bidirectional fitting and 200-bay tests.');
+
+test('one support pattern uses the upright datum for different shelf edge gaps',()=>{
+  for(const thickness of [12,18,24,30]){
+    const m=build({thickness,heights:[[1,1],[1,1]],bays:Object.fromEntries(['0:0:0','0:1:0','1:0:0','1:1:0'].map(id=>[id,{front:'drawer',shelves:2}]))});
+    const panels=m.panels.filter(p=>['shelf','fixedShelf'].includes(p.kind));
+    assert.equal(m.shelfSupports.length,panels.length*4);
+    for(const p of panels){
+      const seats=m.shelfSupports.filter(s=>s.shelfId===p.id);
+      assert.equal(seats.length,4);
+      for(const s of seats){
+        assert.ok(!('undersidePosition' in s));
+        assert.ok(Math.abs(p.z-s.sidePosition[2]-5)<.001);
+        assert.equal(s.y,s.sidePosition[1]);
+        assert.ok(!m.shelfSupports.some(t=>t.panelId===s.panelId && t.face!==s.face && Math.hypot(t.y-s.y,t.z-s.z)<5));
+      }
+    }
+  }
+});

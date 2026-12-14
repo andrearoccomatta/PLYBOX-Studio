@@ -20,7 +20,7 @@ test('guide price follows the chosen panels, stock, hardware and finishes',()=>{
   const hardware=SetKit.hardware(mixed);
   assert.equal(hardware.find(i=>i.id==='runnerPairs').quantity,1);
   assert.equal(hardware.find(i=>i.id==='hinges').quantity,2);
-  assert.equal(hardware.find(i=>i.id==='shelfPins').quantity,8);
+  assert.equal(hardware.find(i=>i.id==='shelfSupports').quantity,12);
   const lines=SetKit.partsCsv(mixed).split('\r\n');assert.equal(lines.length,mixed.panels.length+1);
   assert.ok(lines.some(s=>s.includes('Drawer box front'))&&lines.some(s=>s.includes('Cobalt laminate')));
   assert.equal(SetKit.estimate({...plain,panels:[{...plain.panels[0],length:2500}]}).total,null);
@@ -56,8 +56,7 @@ test('feet and stationary drawer covers reach the quote, cut list and face-speci
   assert.ok(Math.abs(SetKit.estimate(raised).total-SetKit.estimate(flush).total-footCost)<1);
   const covers=raised.panels.filter(p=>p.kind==='fixedShelf');
   assert.equal(covers.length,2);assert.ok(covers.every(p=>SetKit.partsCsv(raised).includes('"'+p.id+'"')));
-  assert.equal(fittings.find(f=>f.id==='deckFixings').quantity,4*covers.length);
-  assert.equal(fittings.find(f=>f.id==='shelfPins').quantity,8);
+  assert.equal(fittings.find(f=>f.id==='shelfSupports').quantity,4*covers.length+8);
   const rows=SetKit.stationsCsv(raised).split('\r\n');
   const frameCount=SetDetail.frameStations(raised).length;
   assert.ok(frameCount>0);assert.equal(rows.filter(r=>r.includes('Frame insert axis')).length,frameCount);
@@ -65,10 +64,10 @@ test('feet and stationary drawer covers reach the quote, cut list and face-speci
   for(const f of raised.feet){
     assert.equal(rows.filter(r=>r.includes('"'+f.id+'"')&&r.includes('"Underside"')).length,1);
   }
-  for(const s of raised.deckFixings){
-    const pair=rows.filter(r=>r.includes('"'+s.id+'"'));assert.equal(pair.length,2);
-    assert.ok(pair.some(r=>r.includes('"'+s.panelId+'"')&&r.includes('panel bottom')));
-    assert.ok(pair.some(r=>r.includes('"'+s.shelfId+'"')&&r.includes('"Underside"')));
+  for(const s of raised.shelfSupports){
+    const points=rows.filter(r=>r.includes('"'+s.id+'"'));assert.equal(points.length,1);
+    assert.ok(points[0].includes('"'+s.panelId+'"') && points[0].includes('Sekura 2'));
+    assert.ok(!rows.some(r=>r.startsWith('"'+s.shelfId+'",')));
   }
   assert.ok(!SetKit.stationsCsv(flush).includes('Rubber foot insert centre'));
 });

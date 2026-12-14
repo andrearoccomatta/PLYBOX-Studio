@@ -36,7 +36,7 @@ window.SetEnquiry = (() => {
     const counts = model.counts;
     const items = [
       [model.cells.length, 'bay'], [counts.doors, 'door'], [counts.drawers, 'drawer'],
-      [counts.drawerDecks, 'fixed drawer cover'], [counts.shelves, 'adjustable shelf', 'adjustable shelves'],
+      [counts.drawerDecks, 'lift-off drawer cover'], [counts.shelves, 'adjustable shelf', 'adjustable shelves'],
       [counts.backs, 'removable back']
     ];
     const footCount = model.feet.length;

@@ -134,38 +134,19 @@
         cylinder(cap,[x,y,z+height+4],2,2.95,9,'steel',lift);
       }
     }
-    for (const f of model.deckFixings || []) {
+    for (const f of model.shelfSupports || []) {
       const post=panels.get(f.panelId), shelf=panels.get(f.shelfId);
       if (!post || !shelf) continue;
       const s=f.face==='+x'?1:-1;
-      const side=f.sidePosition, underside=f.undersidePosition;
-      // The side spigot carries the ledge. Its locating peg engages the cover from below.
-      // Both holes stay on broad faces, clear of the lower arris of the cover.
-      hole(post,side,0,s,2.5,Math.min(7,post.w-3));
-      hole(shelf,underside,2,-1,2.5,Math.min(6,shelf.h-3));
-      const shift=[s*13,0,-13], width=Math.abs(underside[0]-side[0])+3;
-      begin('Drawer cover support', f.id);
-      cylinder(post,[side[0]-s*2,side[1],side[2]],0,2.45,8,'zinc',shift);
-      box(post,[side[0]+s*1.8,side[1],f.z-4.6],[3.6,8,9.2],'steel',shift);
-      box(post,[side[0]+s*width/2,side[1],f.z-1.5],[width,8,3],'zinc',shift);
-      cylinder(post,[underside[0],underside[1],underside[2]+1.8],2,2.4,5.4,'steel',shift);
-    }
-
-    for (const p of model.panels) {
-      if (p.kind !== 'shelf') continue;
-      for (const s of [1,-1]) {
-        const u=panels.get('U-'+p.run+'-'+(s===1?p.col:p.col+1)+'-'+p.tier);
-        const x=s===1?u.x+u.w:u.x;
-        // Offset neighbouring bays' support holes in depth to preserve the shared upright.
-        const inset=Math.min(p.col%2?76:40,p.d/3);
-        for (const y of [p.y+inset,p.y+p.d-inset]) {
-          const z=p.z-2.4, shift=[s*11,0,0];
-          hole(u,[x,y,z],0,s,2.5,Math.min(8,u.w-2));
-          begin('Shelf pin', p.id, s, y===p.y+inset);
-          cylinder(u,[x+s*.5,y,z],0,2.4,13,'zinc',shift);
-          cylinder(u,[x+s*.6,y,z],0,3.3,1,'steel',shift);
-        }
-      }
+      const side=f.sidePosition;
+      // Sekura 2 schematic casting. The flat ledge stops at the panel underside.
+      hole(post,side,0,s,f.boreDiameter/2,f.boreDepth);
+      const shift=[s*13,0,-13];
+      begin('Sekura 2 shelf support',f.id);
+      cylinder(post,[side[0]-s*4,side[1],side[2]],0,f.boreDiameter/2,8,'zinc',shift);
+      box(post,[side[0]+s*1.5,side[1],f.z-6],[3,8,12],'zinc',shift);
+      box(post,[side[0]+s*5,side[1],f.z-1.25],[10,8,2.5],'zinc',shift);
+      cylinder(post,[side[0]+s*10,side[1],f.z-1.25],2,4,2.5,'zinc',shift);
     }
 
     for (const cell of model.cells) {

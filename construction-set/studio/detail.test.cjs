@@ -17,16 +17,16 @@ test('the assembled joint uses one sleeve per pair, with a service-face housing 
   }
 });
 
-test('fixed cover locators enter its underside and foot fittings sit above the contact surface', () => {
+test('shelves and covers remain undrilled and foot fittings sit above the contact surface', () => {
   for(const thickness of [12,18,24,30]) {
     const model=build({thickness,heights:[[1],[1]],bays:{'0:0:0':{front:'drawer'},'1:0:0':{front:'drawer',shelves:3}}});
     const parts=primitives(model,{explode:1});
-    for(const f of model.deckFixings) {
-      const deckDrill=parts.find(p=>p.panelId===f.shelfId && p.kind==='hole' && p.center.every((n,i)=>n===f.undersidePosition[i]));
+    for(const f of model.shelfSupports) {
+      assert.ok(!parts.some(p=>p.panelId===f.shelfId && p.kind==='hole'));
       const sideDrill=parts.find(p=>p.panelId===f.panelId && p.kind==='hole' && p.center.every((n,i)=>n===f.sidePosition[i]));
-      assert.equal(deckDrill.axis,2);
-      assert.equal(deckDrill.sign,-1);
-      assert.ok(deckDrill.depth<thickness);
+      assert.equal(sideDrill.radius,2.5);
+      assert.equal(sideDrill.depth,8.5);
+      assert.ok(sideDrill.depth<thickness);
       assert.equal(sideDrill.axis,0);
     }
     const feet=parts.filter(p=>p.material==='rubber');
@@ -50,8 +50,7 @@ test('large grids retain machining and fittings in both runs regardless of the a
     assert.equal(parts.filter(p=>p.kind==='pocket').length,f.bodies);
     assert.equal(count('Connector body'),f.bodies);
     assert.equal(count('Threaded insert'),f.inserts);
-    assert.equal(count('Shelf pin'),f.shelfPins);
-    assert.equal(count('Drawer cover support'),f.deckFixings);
+    assert.equal(count('Sekura 2 shelf support'),f.shelfSupports);
     assert.equal(count('Sliding drawer runner'),2*f.runnerPairs);
     assert.equal(count('Hinge cup'),f.hinges);
     assert.equal(count('Magnetic push latch'),f.latches);

@@ -1,7 +1,7 @@
 // Make the private loopback preview available after the local server has stopped.
 const scope = self.registration.scope;
 const cachePrefix = 'plybox-studio-preview:' + new URL(scope).pathname + ':';
-const cacheName = cachePrefix + '5';
+const cacheName = cachePrefix + '6';
 const url = path => new URL(path, scope).href;
 const home = url('index.html');
 const study = url('../joint-study.html');

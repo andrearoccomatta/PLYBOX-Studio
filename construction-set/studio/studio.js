@@ -385,7 +385,7 @@
         for(const opt of $('shelves').options)opt.disabled=!opt.value||+opt.value>maxShelves;
         $('shelvesLabel').textContent=chosen.every(c=>c.front==='drawer')?'Shelves above drawer':'Adjustable shelves';
         $('drawerDeckHint').hidden=!drawer;
-        if(drawer)$('drawerDeckHint').textContent='A fixed shelf covers each drawer.'+(maxShelves<3?' Space above fits '+maxShelves+' adjustable '+(maxShelves===1?'shelf.':'shelves.'):'');
+        if(drawer)$('drawerDeckHint').textContent='A lift-off shelf covers each drawer.'+(maxShelves<3?' Space above fits '+maxShelves+' adjustable '+(maxShelves===1?'shelf.':'shelves.'):'');
         const parts=movable();
         $('operate').hidden=!parts.length;$('operate').textContent=(parts.every(c=>opened.has(c.id))?'Close ':'Open ')+(many?'selected fronts':current.front==='drawer'?'drawer':'door');
         $('removeBay').hidden=many;$('removeBay').disabled=model.cells.length===1||current.tier+1!==row[current.col];}
