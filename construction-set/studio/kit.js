@@ -23,7 +23,29 @@ globalThis.SetKit = (() => {
     p.kind==='door'?'Confirm finished door clearance, hinge bore and latch positions.':
     p.kind==='fixedShelf'?'Lift-off cover. Check movement and drawer clearance.':
     p.kind==='shelf'?'Check shelf fit on four flat supports.':'Confirm measured stock, joint locations and machining.';
-  const hardware=model=>fittingList.map(([id,name,rate])=>({id,name,rate,quantity:model.fittings[id]||0})).filter(x=>x.quantity);
+  function hardware(model){
+    const rows=fittingList.map(([id,name,rate])=>({id,name,rate,quantity:model.fittings[id]||0})).filter(x=>x.quantity);
+    const runner=rows.find(r=>r.id==='runnerPairs');
+    if(!runner)return rows;
+    const groups=new Map();
+    for(const c of model.cells.filter(c=>c.front==='drawer')){
+      const name=c.runnerCode?'Accuride '+c.runnerCode+' · '+c.runnerLength+' mm · push-to-open pair':
+        'Runner pair · '+c.runnerLength+' mm · workshop selection required';
+      groups.set(name,(groups.get(name)||0)+1);
+    }
+    return rows.flatMap(r=>r===runner?[...groups].map(([name,quantity])=>({...r,name,quantity})):r);
+  }
+  function runnerInfo(model){
+    const box=el('div',undefined,'sk-runner');
+    const link=el('a','Accuride 3832TR · fitting guide ↗');
+    link.href='https://hs-europe.accuride.com/hubfs/InstallationGuides/3832TR.pdf';
+    link.target='_blank';link.rel='noopener';
+    box.append(link,para('Each pair includes both fixed rails and moving slides. The reference runner is 45.7 mm high and 12.7 mm thick. The design allows 13 mm per side. Verify the inset front, release travel and screw positions on a sample.'));
+    for(const item of hardware(model).filter(r=>r.id==='runnerPairs'))box.append(el('strong',item.quantity+' × '+item.name));
+    const review=model.cells.filter(c=>c.front==='drawer'&&!c.runnerCode);
+    if(review.length)box.append(note('Check drawer width, side height or available length in '+review.map(c=>c.id).join(', ')+'. The reference slide is not specified for these bays.'));
+    return box;
+  }
   const cachedPrices=new WeakMap(),cachedLayouts=new WeakMap();
 
   function estimate(model){
@@ -81,7 +103,7 @@ globalThis.SetKit = (() => {
       model.panels.map(p=>[p.id,p.name,p.run===0?'Front':'Rear',p.cellId||'',p.length,p.width,p.thickness,finishName(p.finish),reviewNote(p)]));
   }
   const stationHead=['Panel','Station','Face','U (mm)','V (mm)','Detail'];
-  const stationDatum=p=>p.kind==='back'?'U from left (+X), V from bottom (+Z), centred on 6 mm edge':p.kind==='upright'?'U from front-run edge (+Y), V from panel bottom (+Z)':'U from left end (+X), V from front-run edge (+Y)';
+  const stationDatum=p=>p.kind==='door'?'U from left (+X) viewed from the front run, V from bottom (+Z)':p.kind==='back'?'U from left (+X), V from bottom (+Z), centred on 6 mm edge':p.kind==='upright'?'U from front-run edge (+Y), V from panel bottom (+Z)':'U from left end (+X), V from front-run edge (+Y)';
   // Horizontals use X/Y from the left/front-run edge. Uprights use Y/Z from the front-run edge/bottom.
   function stationsByPanel(model){
     const panels=new Map(model.panels.map(p=>[p.id,p])), result=new Map();
@@ -96,7 +118,7 @@ globalThis.SetKit = (() => {
     }
     for(const s of SetDetail.frameStations(model)){
       const p=panels.get(s.panelId),upright=panels.get(s.uprightId),[x,y,z]=s.position;
-      put(p.id,{id:s.nodeId,face:s.side==='+z'?'Upper':'Underside',u:distance(x-p.x),v:distance(y-p.y),label:'Frame insert axis · trial position'});
+      put(p.id,{id:s.nodeId,face:s.side==='+z'?'Upper':'Underside',u:distance(x-p.x),v:distance(y-p.y),diameter:8,label:'Frame insert axis · '+(model.thickness<18?'confirm thin stock fitting':s.kind==='through'?'Ø8 through (trial)':'Ø8 × 16.5 mm (trial)')});
       put(upright.id,{id:s.nodeId,face:s.serviceFace==='+x'?'Right (+X)':'Left (−X)',u:distance(y-upright.y),v:distance(z-upright.z),label:'Connector pocket mouth at panel end · trial position'});
     }
     for(const {id,cut,receiver} of SetDetail.backStations(model)){
@@ -109,12 +131,23 @@ globalThis.SetKit = (() => {
     }
     for(const f of model.feet){
       const p=panels.get(f.panelId);
-      put(p.id,{id:f.id,face:'Underside',u:distance(f.x-p.x),v:distance(f.y-p.y),label:'Rubber foot insert centre'});
+      put(p.id,{id:f.id,face:'Underside',u:distance(f.x-p.x),v:distance(f.y-p.y),label:'Rubber foot insert centre · '+(model.thickness>=18?'Ø9 × 14 mm (trial)':'select shallow insert')});
     }
     for(const s of model.shelfSupports){
       const p=panels.get(s.panelId);
       const [,y,z]=s.sidePosition;
       put(p.id,{id:s.id,face:s.face==='+x'?'Right (+X)':'Left (−X)',u:distance(y-p.y),v:distance(z-p.z),label:'Sekura 2 support, '+String.fromCharCode(216)+s.boreDiameter+' mm x '+s.boreDepth+' mm (trial)'});
+    }
+    if(model.fittings.hinges){
+      let num=0;
+      for(const hole of SetDetail.primitives(model)){
+        if(hole.kind!=='hole'||hole.axis!==1)continue;
+        const p=panels.get(hole.panelId);
+        if(p?.kind!=='door')continue;
+        const diameter=distance(2*hole.radius);
+        put(p.id,{id:'C-'+(++num),face:'Inside',u:distance(hole.center[0]-p.x),v:distance(hole.center[2]-p.z),diameter,
+          label:(diameter===35?'Hinge cup':'Hinge fixing')+' · Ø'+diameter+' × '+hole.depth+' mm (trial)'});
+      }
     }
     return result;
   }
@@ -162,18 +195,165 @@ globalThis.SetKit = (() => {
     return list;
   }
 
-  function sheetDrawing(page){
-    const {sheet,batch}=page,svg=drawing(488,244,'Cutting layout for '+batch.title);
-    svg.classList.add('sk-sheet');svg.append(rec(0,0,488,244,'#efefeb'),rec(2,2,484,240,'none',{stroke:'#babcb3','stroke-dasharray':'3 3'}));
-    for(const cut of sheet.cuts){
-      const x=cut.x/5,y=cut.y/5,w=cut.width/5,h=cut.height/5;
-      const block=rec(x,y,w,h,colour(batch.material),{stroke:'#685f53','stroke-width':.7});
-      block.append(svgNode('title',{},cut.label+' · '+cut.id+' · '+mm(cut.width)+' × '+mm(cut.height)+' mm'));svg.append(block);
-      if(w>46&&h>16){const txt=cut.label.length>w/5?cut.id:cut.label;
-        if(txt.length<=w/4.5)svg.append(label(x+w/2,y+h/2+3,txt,{'font-size':9,fill:['ember','forest','blue','grey'].includes(batch.material)?'#fff':'#312d28'}));}
+  // All plotted dimensions come from the unscaled model, never from screen pixels.
+  const accent='#a33e2f',graphite='#333e40';
+  function dimension(svg,x1,y1,x2,y2,value,ink=graphite){
+    const vertical=x1===x2&&y1!==y2,midX=(x1+x2)/2,midY=(y1+y2)/2;
+    const style={stroke:ink,'stroke-width':1.35};
+    svg.append(line(x1,y1,x2,y2,style));
+    for(const [x,y] of [[x1,y1],[x2,y2]])svg.append(line(x-5,y+5,x+5,y-5,style));
+    const short=Math.hypot(x2-x1,y2-y1)<value.length*10+24;
+    const x=vertical?midX-11:short?Math.max(x1,x2)+10:midX;
+    const y=vertical?(short?Math.min(y1,y2)-10:midY):midY-9;
+    svg.append(label(x,y,value,{fill:ink,'font-size':17,'font-weight':600,'text-anchor':short?'start':'middle',
+      transform:vertical?'rotate(-90 '+x+' '+y+')':'',stroke:'#fff','stroke-width':4,'paint-order':'stroke'}));
+  }
+  function boardView(U,V,name,topOrigin=false){
+    const sc=Math.min(990/U,535/V),w=U*sc,h=V*sc,L=100,T=79,R=L+w,B=T+h,O=topOrigin?T:B;
+    const svg=drawing(w+200,h+158,name+' · dimensions in mm');
+    const ext={stroke:'#a3aaa8','stroke-width':1};
+    svg.append(rec(0,0,w+200,h+158,'#fff'),label(17,23,'mm',{'text-anchor':'start','font-size':14}));
+    const overall=topOrigin?B+48:T-36;
+    for(const x of [L,R])svg.append(line(x,topOrigin?B:T,x,overall,ext));
+    for(const y of [T,B])svg.append(line(R,y,R+52,y,ext));
+    dimension(svg,L,overall,R,overall,mm(U));dimension(svg,R+52,T,R+52,B,mm(V));
+    function offset(u,v){
+      const x=L+u*sc,y=O+(topOrigin?1:-1)*(v||0)*sc,dy=O+(topOrigin?-35:49);
+      const guide={stroke:accent,'stroke-width':1.4,'stroke-dasharray':'5 4','pointer-events':'none'};
+      svg.append(line(L,O,L,dy,ext),line(x,y,x,dy,guide));
+      dimension(svg,L,dy,x,dy,(topOrigin?'X ':'U ')+mm(u),accent);
+      if(v!==null){
+        svg.append(line(L,O,L-46,O,ext),line(x,y,L-46,y,guide));
+        if(v===0)svg.append(label(L-46,O-12,'V 0',{fill:accent,'font-size':17}));
+        else dimension(svg,L-46,O,L-46,y,(topOrigin?'Y ':'V ')+mm(v),accent);
+      }
     }
+    return {svg,sc,w,h,L,T,R,B,offset};
+  }
+  function sheetDrawing(page,active=-1){
+    const {sheet,batch}=page,{svg,L,T,w,h,sc,offset}=boardView(stock.length,stock.width,batch.title,true);
+    svg.append(rec(L,T,w,h,'#f0f1ed',{stroke:'#525954'}));
+    const trim=stock.trim*sc;
+    svg.append(rec(L+trim,T+trim,w-2*trim,h-2*trim,'none',{stroke:'#92988f','stroke-dasharray':'4 3'}));
+    sheet.cuts.forEach((cut,i)=>{
+      const x=L+sc*cut.x,y=T+sc*cut.y,cw=cut.width*sc,ch=cut.height*sc;
+      const selected=i===active,dim=mm(cut.width)+' × '+mm(cut.height);
+      const block=rec(x,y,cw,ch,selected?'#ffe7cf':colour(batch.material),{stroke:selected?accent:'#574c3d','stroke-width':selected?3:1,'data-item':i});
+      block.append(svgNode('title',{},cut.label+' · '+cut.id+' · '+dim+' mm'));svg.append(block);
+      const text={fill:selected||!['ember','forest','blue','grey'].includes(batch.material)?'#302a24':'white','font-size':16,'pointer-events':'none'};
+      const wide=Math.max(cw,ch),thin=Math.min(cw,ch),cx=x+cw/2,cy=y+ch/2;
+      if(ch>cw)text.transform='rotate(-90 '+cx+' '+cy+')';
+      const id='#'+(i+1)+'  '+cut.id;
+      if(thin>19&&wide>36){
+        const both=thin>44&&wide>dim.length*9+8;
+        svg.append(label(cx,cy+(both?-4:5),wide>id.length*9+6?id:'#'+(i+1),{...text,'font-weight':650}));
+        if(both)svg.append(label(cx,cy+17,dim,text));
+      }
+    });
+    if(active>=0)offset(sheet.cuts[active].x,sheet.cuts[active].y);
     return svg;
   }
+  function drillDrawing(p,points,active){
+    const side=p.kind==='upright',front=p.kind==='back'||p.kind==='door';
+    const {svg,sc,L,T,B,w,h,offset}=boardView(side?p.d:p.w,side||front?p.h:p.d,p.id);
+    svg.append(rec(L,T,w,h,'#f5e5cb',{stroke:'#876443','stroke-width':1.5}));
+    const mark=(pt,i)=>{
+      const x=L+pt.u*sc,y=B-pt.v*sc,sel=i===active;
+      if(pt.v===null){
+        svg.append(line(x,T-5,x,B+5,{stroke:sel?accent:'#a57757','stroke-width':sel?3:1.5,'stroke-dasharray':'7 5','data-item':i}));
+        return;
+      }
+      const radius=Math.max(4,(pt.diameter||0)*sc/2);
+      const dot=svgNode('circle',{cx:x,cy:y,r:radius,fill:sel?accent:graphite,stroke:'white','stroke-width':1,'data-item':i});
+      dot.append(svgNode('title',{},pt.id+' · '+pt.face+' · '+mm(pt.u)+' / '+mm(pt.v)+' mm'));
+      svg.append(dot);
+      if(sel)svg.append(svgNode('circle',{cx:x,cy:y,r:radius+5,stroke:accent,'stroke-width':2,fill:'none','pointer-events':'none'}));
+    };
+    points.forEach((pt,i)=>{if(i!==active)mark(pt,i);});
+    const pt=points[active];
+    if(pt){offset(pt.u,pt.v);mark(pt,active);}
+    return svg;
+  }
+
+  // One viewport for both plans. The select also reaches coincident and tiny features.
+  function inspector(root,items,draw,describe,filename,headers,rows,initial=0){
+    const tools=el('div',undefined,'sk-tools'),box=el('div',undefined,'sk-paper'),info=el('div',undefined,'sk-readout');
+    const choose=el('select'),zoom=el('span'),schedule=table(['Ref',...headers],rows.map((r,i)=>[i+1,...r]));
+    const expand=btn('Expand',()=>{
+      const modal=root.closest('dialog');const big=modal.classList.toggle('sk-expanded');
+      expand.textContent=big?'Restore':'Expand';expand.setAttribute('aria-pressed',big);
+      fit();modal.scrollTop=0;
+    });
+    if(root.closest('dialog')?.classList.contains('sk-expanded'))expand.textContent='Restore';
+    choose.setAttribute('aria-label','Selected feature');
+    items.forEach((s,i)=>choose.add(new Option('#'+(i+1)+' · '+s,i)));
+    let index=initial,scale=1;
+    function fit(){scale=1;resize();box.scrollTo(0,0);}
+    function resize(){
+      const svg=box.firstChild,r=svg.viewBox.baseVal;
+      svg.style.width='min('+(scale*100)+'%,calc(var(--plan-height) * '+(scale*r.width/r.height)+'))';
+      zoom.textContent=Math.round(scale*100)+'%';
+      less.disabled=scale<=1;more.disabled=scale>=8;
+    }
+    function magnify(f){
+      const old=scale,svg=box.firstChild;
+      const target=svg.querySelector('[data-item="'+index+'"]');
+      const point=target.getBoundingClientRect(),sheet=svg.getBoundingClientRect();
+      const x=old===1?point.left+point.width/2-sheet.left:box.scrollLeft+box.clientWidth/2;
+      const y=old===1?point.top+point.height/2-sheet.top:box.scrollTop+box.clientHeight/2;
+      scale=Math.min(8,Math.max(1,scale*f));resize();
+      box.scrollTo(x*scale/old-box.clientWidth/2,y*scale/old-box.clientHeight/2);
+    }
+    const less=btn('−',()=>magnify(.5)),more=btn('+',()=>magnify(2));
+    less.setAttribute('aria-label','Zoom out');more.setAttribute('aria-label','Zoom in');
+    const save=btn('Save SVG',()=>{
+      const svg=draw(index),{width,height}=svg.viewBox.baseVal,bounds={width,height};
+
+      svg.setAttribute('width',bounds.width);
+      const head=filename+' · '+items[index]+' · '+describe(index);
+      const lines=[],limit=Math.max(20,Math.floor((bounds.width-24)/7.8));
+      for(const word of head.split(/\s+/)){
+        if(!lines.length||lines.at(-1).length+word.length+1>limit)lines.push(word);
+        else lines[lines.length-1]+=' '+word;
+      }
+      const pad=20*lines.length+18;
+      svg.setAttribute('viewBox','0 -'+pad+' '+bounds.width+' '+(bounds.height+pad));
+      svg.setAttribute('height',bounds.height+pad);
+      svg.prepend(rec(0,-pad,bounds.width,pad,'white'));
+      lines.forEach((t,k)=>svg.append(label(12,-pad+21+k*20,t,{'font-size':13,'text-anchor':'start'})));
+      download(new XMLSerializer().serializeToString(svg),'image/svg+xml',filename+'-'+(index+1)+'.svg');
+    });
+    tools.append(choose,less,zoom,more,btn('Fit',fit),expand,save);
+    const trs=[...schedule.querySelectorAll('tbody tr')];
+    function select(i){
+      index=i;choose.value=String(i);
+      const oldX=box.scrollLeft,oldY=box.scrollTop;
+      box.replaceChildren(draw(i));resize();box.scrollTo(oldX,oldY);
+      info.textContent=describe(i);
+      trs.forEach((tr,j)=>tr.classList.toggle('sk-current',i===j));
+    }
+    trs.forEach((tr,i)=>{
+      tr.cells[0].replaceChildren(btn('#'+(i+1),()=>{select(i);fit();tools.scrollIntoView({block:'center'});}));
+    });
+    choose.onchange=()=>{select(+choose.value);fit();};
+    let drag;
+    box.onpointerdown=e=>{
+      if(scale>1&&e.pointerType==='mouse'&&e.button===0)drag={x:e.clientX,y:e.clientY,left:box.scrollLeft,top:box.scrollTop};
+    };
+    box.onpointermove=e=>{
+      if(!drag||!e.buttons)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(Math.hypot(dx,dy)<4&&!drag.moved)return;
+      box.setPointerCapture(e.pointerId);drag.moved=true;
+      box.scrollTo(drag.left-dx,drag.top-dy);
+    };
+    box.onpointercancel=()=>{drag=null;};
+    box.onclick=e=>{if(drag?.moved){drag=null;return;}const target=e.target.closest('[data-item]');if(target)select(+target.dataset.item);};
+    info.setAttribute('aria-live','polite');box.tabIndex=0;
+    root.append(tools,box,info,schedule);select(index);
+  }
+
+
   function stockView(root,model){
     const plan=layout(model);
     if(plan.oversize.length)root.append(para(plan.oversize.length+' panels exceed the available stock and require a workshop quote.'));
@@ -189,10 +369,15 @@ globalThis.SetKit = (() => {
       chooser.value=String(page);prev.disabled=page===0;next.disabled=page===plan.pages.length-1;
       counter.textContent='Sheet '+(page+1)+' of '+plan.pages.length;
       caption.textContent=sheet.cuts.length+' cut panels · '+Math.round(100*sheet.used/(stock.length*stock.width))+'% of sheet area used · '+stock.length+' × '+stock.width+' mm';
-      holder.replaceChildren(sheetDrawing(item));
+      holder.replaceChildren();
+      holder.append(note('Select a cut to dimension its top-left corner from the sheet edges. Grain runs left to right →'));
+      const rows=sheet.cuts.map(c=>[c.id,c.label,mm(c.width),mm(c.height),mm(c.x),mm(c.y)]);
+      inspector(holder,sheet.cuts.map(c=>c.id+' · '+c.label),i=>sheetDrawing(item,i),i=>{
+        const c=sheet.cuts[i];return c.id+'   ·   '+mm(c.width)+' × '+mm(c.height)+' × '+item.batch.thickness+' mm   ·   X '+mm(c.x)+' from left   ·   Y '+mm(c.y)+' from top';
+      },'PLYBOX-sheet-'+(page+1),['Panel','Part','Length','Width','X','Y'],rows);
     }
-    const buttons=el('div',undefined,'sk-buttons');buttons.append(prev,next);controls.append(counter,buttons);
-    root.append(chooser,controls,holder,caption,note('The grain runs left to right. Each layout allows 10 mm edge trim and a 4 mm saw kerf. Back blanks include a provisional fit allowance.'));refresh();
+    const buttons=el('div',undefined,'sk-buttons');buttons.append(prev,next);controls.append(chooser,counter,buttons);
+    root.append(controls,caption,holder,note('All sizes in mm. Each layout allows 10 mm edge trim and a 4 mm saw kerf. Back blanks include a provisional fit allowance.'));refresh();
   }
 
   function project(model,view,options={}){
@@ -306,6 +491,7 @@ globalThis.SetKit = (() => {
       if(model.thickness===12 && (id==='door'||id==='foot')){
         holder.append(note(id==='door'?'The 13 mm cup bore shown requires a different hinge for a 12 mm door.':'The 13 mm insert shown is too long for a 12 mm base. Sample-fit a shallow fixing.'));
       }
+      if(id==='drawer')holder.append(runnerInfo(model));
       if(id==='blind'||id==='through'){
         const link=el('a','Open 3D connector study ↗');link.href='../joint-study.html';
         if(location.protocol==='http:' && navigator.serviceWorker?.controller?.scriptURL===new URL('offline-worker.js',location.href).href){
@@ -330,7 +516,7 @@ globalThis.SetKit = (() => {
     const actions=el('div',undefined,'sk-buttons');
     actions.append(btn('Print workshop pack',()=>printSpec(model,config,true)),btn('Export hardware CSV',()=>download(
       csv(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity])),'text/csv;charset=utf-8','PLYBOX-trial-hardware.csv')));
-    root.append(el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity ])),actions,el('h3','Joint details'),note('Reference details for 18 mm ply. Select a drawing to enlarge it. The schedule above lists the fittings in your design.'),grid);
+    root.append(el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity ])),...(f.runnerPairs?[runnerInfo(model)]:[]),actions,el('h3','Joint details'),note('Reference details for 18 mm ply. Select a drawing to enlarge it. The schedule above lists the fittings in your design.'),grid);
   }
   function drillingView(root,model){
     const allStations=stationsByPanel(model);
@@ -338,26 +524,27 @@ globalThis.SetKit = (() => {
     if(!panels.length){root.append(note('No joint stations in this design.'));return;}
     const selector=el('select');selector.setAttribute('aria-label','Panel for drilling map');
     for(const p of panels)selector.add(new Option(p.id+' · '+p.name,p.id));
-    const holder=el('div');function refresh(){
-      const panel=panels.find(p=>p.id===selector.value);
-      const upright=panel.kind==='upright',back=panel.kind==='back',points=allStations.get(panel.id);
-      const realU=upright?panel.d:panel.w,realV=upright||back?panel.h:panel.d;
-      const svg=drawing(460,165,panel.id+' joint and fixing stations');
-      const sc=Math.min(396/realU,105/realV),w=sc*realU,h=sc*realV,left=(460-w)/2,top=(125-h)/2;
-      svg.append(rec(left,top,w,h,colour(panel.finish),{stroke:'#6c675b'}));
-      for(const pt of points){
-        const x=left+pt.u*sc;
-        if(pt.v===null){svg.append(line(x,top-4,x,top+h+4,{stroke:'#98483a','stroke-width':1.3,'stroke-dasharray':'4 2'}));continue;}
-        const marker=svgNode('circle',{cx:x,cy:top+h-pt.v*sc,r:2.9,fill:'#282b29',stroke:'#fff','stroke-width':.7});
-        marker.append(svgNode('title',{},[pt.id,pt.label,pt.face,pt.u+' × '+pt.v+' mm'].join(' · ')));svg.append(marker);
-      }
-      svg.append(label(230,149,mm(realU)+' × '+mm(realV)+' mm · '+(back?'back elevation':upright?'upright side':'plan')));
-      holder.replaceChildren(svg,para(back?'Measured from the bottom left looking from the front run. Cuts are centred on the 6 mm edge. Match each station ID to its horizontal panel.':upright?'U starts at the front-run edge and increases towards the rear. V is the height above the upright bottom.':
-        'U starts at the left end seen from the front run. V starts at the front-run edge and increases towards the rear.'),
-        table(stationHead.slice(1),points.map(s=>[s.id,s.face,mm(s.u),s.v===null?'—':mm(s.v),s.label])));
+    const holder=el('div'),face=el('select'),filters=el('div',undefined,'sk-buttons');
+    face.setAttribute('aria-label','Drilling face');
+    filters.append(selector,face);
+    function refresh(){
+      const p=panels.find(p=>p.id===selector.value);
+      const points=allStations.get(p.id).filter(pt=>!face.value||pt.face===face.value||pt.v===null).sort((a,b)=>Number(a.v===null)-Number(b.v===null));
+      const rows=points.map(s=>[s.id,s.face,mm(s.u),s.v===null?'—':mm(s.v),s.label]);
+      holder.replaceChildren(note(stationDatum(p)+' · Same orientation for both faces.'+(points.some(pt=>pt.v===null)?' Dashed lines mark upright centres.':'')));
+      inspector(holder,points.map(s=>s.id+' · '+s.face+' · '+mm(s.u)+' / '+(s.v===null?'—':mm(s.v))),i=>drillDrawing(p,points,i),i=>{
+        const s=points[i];return s.face+'   ·   U '+mm(s.u)+(s.v===null?'':'   ·   V '+mm(s.v))+' mm   ·   '+s.label;
+      },'PLYBOX-'+p.id.replaceAll(':','-'),stationHead.slice(1),rows,Math.max(0,points.findIndex(pt=>pt.v!==null)));
     }
-    selector.onchange=refresh;root.append(para('Dashed lines show upright centrelines. Dots show reference positions on the faces listed below. Confirm the final positions, bore sizes and tool depths with the selected hardware before machining.'),selector,holder,
-      btn('Export all joint stations',()=>download(stationsCsv(model,allStations),'text/csv;charset=utf-8','PLYBOX-joint-stations.csv')));refresh();
+    selector.onchange=()=>{
+      face.replaceChildren(new Option('All faces',''));
+      for(const f of new Set(allStations.get(selector.value).filter(pt=>pt.v!==null).map(pt=>pt.face)))face.add(new Option(f,f));
+      refresh();
+    };
+    face.onchange=refresh;
+    root.append(filters,note('Reference positions only. Confirm tooling and fitting templates before drilling. Runner screw positions are excluded.'),holder,
+      btn('Export all joint stations',()=>download(stationsCsv(model,allStations),'text/csv;charset=utf-8','PLYBOX-joint-stations.csv')));
+    selector.onchange();
   }
 
   function buildSteps(model){
@@ -395,7 +582,7 @@ globalThis.SetKit = (() => {
     const controls=items.map(([name,render],i)=>{
       const b=btn(name,()=>activate(i));b.id='set-kit-tab-'+i;b.setAttribute('role','tab');b.setAttribute('aria-controls',content.id);tabs.append(b);return b;
     });
-    function activate(i){for(const [j,b] of controls.entries()){b.setAttribute('aria-selected',String(i===j));b.tabIndex=i===j?0:-1;}
+    function activate(i){container.closest('dialog')?.classList.remove('sk-expanded');for(const [j,b] of controls.entries()){b.setAttribute('aria-selected',String(i===j));b.tabIndex=i===j?0:-1;}
       content.setAttribute('aria-labelledby',controls[i].id);content.replaceChildren();items[i][1](content);}
     tabs.onkeydown=e=>{const i=controls.indexOf(e.target);if(i<0)return;
       const k=e.key==='ArrowRight'?(i+1)%controls.length:e.key==='ArrowLeft'?(i+controls.length-1)%controls.length:e.key==='Home'?0:e.key==='End'?controls.length-1:-1;
@@ -421,7 +608,7 @@ globalThis.SetKit = (() => {
       const stages=el('ol');for(const [title,,detail] of buildSteps(model)){const stage=el('li');stage.append(el('b',title+' '),document.createTextNode(detail));stages.append(stage);}
       const sheets=layout(model).pages;
       page.append(el('h3','Build sequence'),stages,el('h3','Cutting layouts'),note('2440 × 1220 mm stock · 10 mm trim · 4 mm kerf. Grain runs along the long edge.'));
-      const cuts=el('div',undefined,'sk-drawings');
+      const cuts=el('div',undefined,'sk-cut-print');
       sheets.forEach(({batch,sheet,i},index)=>cuts.append(figure('Sheet '+(index+1)+' · '+finishName(batch.material)+' · '+batch.thickness+' mm',sheetDrawing({batch,sheet,i}))));
       page.append(cuts,el('h3','Joint and fitting stations'),note('For horizontals, U is from the left end and V is from the front-run edge. For uprights, U is from the front-run edge and V is from the panel bottom. Confirm all positions and tooling against the actual fittings.'),
         table(stationHead,stationRows(stationsByPanel(model))));
@@ -434,7 +621,7 @@ globalThis.SetKit = (() => {
     if(!['kit','spec','estimate'].includes(type))return;
     const previous=document.getElementById('set-kit-dialog');
     if(previous){previous.close();previous.remove();}
-    const dialog=el('dialog',undefined,'sk-dialog');dialog.id='set-kit-dialog';dialog.setAttribute('aria-labelledby','sk-title');
+    const dialog=el('dialog',undefined,'sk-dialog');if(type==='kit')dialog.classList.add('sk-workshop');dialog.id='set-kit-dialog';dialog.setAttribute('aria-labelledby','sk-title');
     const backFocus=document.activeElement,frame=el('div',undefined,'sk-frame'),header=el('header',undefined,'sk-header'),heading=el('div'),title=el('h2',{kit:'Explore your kit',spec:'Design specification',estimate:'Your kit estimate'}[type]);
     title.id='sk-title';heading.append(el('small',config.name||'Construction set'),title);
     const close=btn('×',()=>dialog.close(),'sk-close');close.setAttribute('aria-label','Close');header.append(heading,close);

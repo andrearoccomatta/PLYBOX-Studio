@@ -160,15 +160,15 @@
         for (const [post,side,innerSign] of [[left,'L',1],[right,'R',-1]]) {
           const wall=panels.get('DS-'+side+'-'+cell.id);
           const faceX=innerSign>0?post.x+post.w:post.x;
-          const z=wall.z+Math.min(22,wall.h*.50), y=wall.y+wall.d/2;
-          const h=Math.min(26,wall.h*.86);
+          const z=wall.z+Math.min(cell.runnerCode?25:22,wall.h*.50), y=wall.y+wall.d/2;
+          const h=cell.runnerCode?45.7:Math.min(26,wall.h*.86);
           // The outer channel stays on the upright. The inner member follows the drawer side.
           begin('Fixed drawer runner', wall.id);
           box(post,[faceX+innerSign*2.5,y,z],[4.5,wall.d,h],'steel');
           for(const edge of [-1,1]) box(post,[faceX+innerSign*4,y,z+edge*(h/2-1)], [6,wall.d,2],'zinc');
           begin('Sliding drawer runner', wall.id);
-          box(wall,[faceX+innerSign*9,y,z],[5.8,wall.d-5,h*.53],'zinc');
-          for(const yy of [wall.y+26,wall.y+wall.d-26]){
+          box(wall,[faceX+innerSign*9.8,y,z],[5.8,wall.d-5,h*.53],'zinc');
+          if(!cell.runnerCode)for(const yy of [wall.y+26,wall.y+wall.d-26]){
             begin('Runner screw', wall.id, yy===wall.y+26);
             screw(post,[faceX+innerSign*5,yy,z],0,innerSign,2.8);
           }

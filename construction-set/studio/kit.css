@@ -92,3 +92,40 @@
   .sk-detail .sk-header {gap:6px;padding:12px}
   .sk-detail .sk-header h2 {font-size:18px}
 }
+
+.sk-dialog.sk-workshop {width:min(1090px,97vw);max-height:94dvh}
+.sk-dialog.sk-expanded {width:99vw;max-height:99dvh;height:99dvh;border-radius:8px}
+.sk-expanded .sk-stats,.sk-expanded .sk-tabs,.sk-expanded .sk-header small {display:none}
+.sk-expanded .sk-header {padding:8px 20px}
+.sk-expanded .sk-header h2 {font-size:17px}
+.sk-expanded .sk-body {padding:12px}
+.sk-tools {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px;background:#f4f5f2;border:1px solid #dcdfd9;border-radius:10px 10px 0 0}
+.sk-dialog .sk-tools button,.sk-tools select {font-size:13px;min-height:35px}
+.sk-tools select {min-width:0;flex:1 1 200px;margin-right:auto}
+.sk-tools span {text-align:center;font-size:12px;min-width:42px;font-variant-numeric:tabular-nums}
+.sk-paper {--plan-height:56dvh;max-height:var(--plan-height);overflow:auto;border-inline:1px solid #dcdfd9;overscroll-behavior:contain;background:white;position:relative}
+.sk-expanded .sk-paper {--plan-height:68dvh}
+.sk-paper [data-item] {cursor:pointer}
+.sk-paper [data-item]:hover {stroke:#b33724;stroke-width:3}
+.sk-paper svg {max-width:none;margin:auto}
+.sk-current {background:#fff2e7}
+.sk-dialog .sk-table-wrap button {font-size:12px;padding:4px 7px}
+.sk-readout {font-size:14px;font-weight:600;color:#80342a;background:#fcf3ed;border:1px solid #ebdcd2;border-radius:0 0 10px 10px;padding:12px 15px;margin-bottom:16px;font-variant-numeric:tabular-nums}
+.sk-runner {margin:15px 0;padding:16px;background:#f5f5f0;border-radius:8px}
+.sk-runner a {color:#893427;font-weight:600}
+.sk-runner strong {display:block}
+.sk-dialog.sk-workshop .sk-gallery {grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr))}
+@media(max-width:650px){
+ .sk-tools select {flex-basis:100%;margin:0}
+ .sk-dialog .sk-tools button {font-size:12px;padding:6px 8px}
+ .sk-tools {padding:6px;gap:4px}
+ .sk-tools span {min-width:33px}
+ .sk-readout {font-size:13px}
+
+ .sk-paper {--plan-height:48dvh}
+ .sk-expanded .sk-paper {--plan-height:62dvh}
+}
+
+
+.sk-cut-print figure {margin-bottom:12px}
+.sk-paper {user-select:none}

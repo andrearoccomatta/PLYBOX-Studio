@@ -216,6 +216,9 @@
           const runnerLength=Math.floor((d-thickness-5-(back?14:8))/50)*50;
           const wallH=round(Math.min(faceHeight-18,260));
           cell.runnerLength=runnerLength;
+          // Accuride 3832TR: 300–700 mm in 50 mm steps. Drawer box no wider than slide.
+          if(runnerLength>=300 && runnerLength<=700 && innerWidth<=runnerLength && wallH>=45.7)
+            cell.runnerCode='DZ3832-'+String(runnerLength/10).padStart(4,'0')+'TR';
           addBayPanel('DF','drawerFront','Drawer front',3,5,3,widthClear-6,thickness,faceHeight,'x','y',frontFinish);
           const dy=5+thickness;
           addBayPanel('DS-L','drawerSide','Drawer side',13,dy,drawerZ+floor,wall,runnerLength,wallH,'y','x','birch');

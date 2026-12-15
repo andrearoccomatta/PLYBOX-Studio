@@ -71,3 +71,26 @@ test('feet and stationary drawer covers reach the quote, cut list and face-speci
   }
   assert.ok(!SetKit.stationsCsv(flush).includes('Rubber foot insert centre'));
 });
+
+test('Accuride slide lengths follow each drawer and flag unsupported box sizes',()=>{
+  const build=(w,d)=>make({customSize:true,moduleSize:{w,d,h:432},heights:[[1]],backs:[],bays:{'0:0:0':{front:'drawer'}}});
+  for(const [w,d,code] of [[396,396,'DZ3832-0035TR'],[396,500,'DZ3832-0045TR'],[320,345,'DZ3832-0030TR'],[600,396,null],[396,900,null],[270,250,null]]){
+    const m=build(w,d),r=SetKit.hardware(m).filter(f=>f.id==='runnerPairs');
+    assert.equal(r.length,1);assert.equal(r[0].quantity,1);
+    assert.ok(r[0].name.includes(code||'workshop selection'));
+    const rails=SetDetail.primitives(m).filter(p=>p.component?.name==='Fixed drawer runner'&&p.material==='steel');
+    assert.equal(rails.length,2);
+    if(code)assert.equal(rails[0].size[2],45.7);
+  }
+});
+test('inside face cup offsets follow the model on both runs and exclude thin doors',()=>{
+  for(const thickness of [12,18,24]){
+    const m=make({thickness,heights:[[1],[1]],backs:[],bays:{'0:0:0':{front:'door'},'1:0:0':{front:'door'}}});
+    const rows=SetKit.stationsCsv(m).split('\r\n').filter(r=>r.includes('Hinge cup'));
+    assert.equal(rows.length,thickness===12?0:4);
+    for(const r of rows){
+      const [id,,,u]=r.split('","');const p=m.panels.find(x=>x.id===id.slice(1));
+      assert.equal(+u,p.run===0?21.5:p.w-21.5);
+    }
+  }
+});
