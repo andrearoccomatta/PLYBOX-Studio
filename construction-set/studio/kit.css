@@ -26,6 +26,10 @@
 .sk-stats strong {font-size:22px;letter-spacing:-.045em;font-weight:650;font-variant-numeric:tabular-nums}
 .sk-copy,.sk-note {margin:9px 0 13px;font-size:14px;line-height:1.45;color:#3e413b}
 .sk-note {font-size:12px;color:#60645c}
+.sk-brace {border-left:3px solid #a33e2f;background:#fbf5f1;padding:12px 15px;margin:12px 0 16px;break-inside:avoid}
+.sk-brace strong {font-size:14px;font-weight:650;color:#84372b;font-variant-numeric:tabular-nums}
+.sk-brace p {margin:6px 0 0}
+.sk-brace button {margin-top:10px}
 .sk-tabs,.sk-buttons,.sk-line,.sk-finishes {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .sk-tabs {gap:3px;padding:4px;background:#eeefeb;border-radius:9px;margin-bottom:16px;width:fit-content;max-width:100%}
 .sk-tabs button {background:transparent;border:0;font-size:12px;font-weight:550;white-space:nowrap}

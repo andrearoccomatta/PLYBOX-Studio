@@ -18,6 +18,24 @@ globalThis.SetKit = (() => {
     ['rubberFeet','Rubber foot · Ø38 × 20 mm',2],['footInserts','M6 timber insert for foot',0.8],
     ['footBolts','M6 button-head foot bolt',0.4]
   ];
+  const braceReview='C04 blind insert holes are excluded. Confirm the insert, tooling and clearances on a sample before drilling.';
+  const braceQuote='The workshop will quote the C04 prototype and its machining separately.';
+  const braceSpan=model=>mm(Math.round(model.brace.eyeSpan*10)/10)+' mm';
+  const overallDepth=model=>model.brace?.installedDepth??model.size.d;
+  const braceDepth=model=>mm(model.size.d)+' mm frame + '+mm(model.brace.rearAllowance)+' mm rear pads. Allow extra space for skirting.';
+  function braceHardware(model){
+    // No retail allowance until the workshop has priced the formed bracket and cable pair.
+    const {plateThickness,cableDiameter}=model.brace;
+    const spares=model.fittings.braceInserts-model.fittings.braceScrews;
+    return [
+      ['braceBrackets',mm(plateThickness)+' mm folded steel corner · oxide red'],
+      ['braceScrews','M5 button screw · one per return'],
+      ['braceInserts','M5 blind insert'+(spares?' · include plugs for '+spares+' spare positions':'')],
+      ['bracePivots','M5 eye pivot set · 2 short and 2 tall collars across the kit'],
+      ['braceCables','Ø'+mm(cableDiameter)+' mm cable with adjustable eyes · '+braceSpan(model)+' nominal eye centres, verify on frame'],
+      ['bracePads',mm(model.brace.rearAllowance)+' mm rear stop with replaceable soft cap']
+    ].map(([id,name])=>({id,name:'C04 · '+name,rate:null,quantity:model.fittings[id]}));
+  }
   const reviewNote=p=>p.kind==='back'?'Provisional back blank. Confirm catch fit and removal clearance.':
     p.kind.startsWith('drawer')?'Confirm runner specification, drawer clearance and joinery.':
     p.kind==='door'?'Confirm finished door clearance, hinge bore and latch positions.':
@@ -25,6 +43,7 @@ globalThis.SetKit = (() => {
     p.kind==='shelf'?'Check shelf fit on four flat supports.':'Confirm measured stock, joint locations and machining.';
   function hardware(model){
     const rows=fittingList.map(([id,name,rate])=>({id,name,rate,quantity:model.fittings[id]||0})).filter(x=>x.quantity);
+    if(model.brace)rows.push(...braceHardware(model));
     const runner=rows.find(r=>r.id==='runnerPairs');
     if(!runner)return rows;
     const groups=new Map();
@@ -69,8 +88,9 @@ globalThis.SetKit = (() => {
       material+=g.finish==='birch'?core:
         Math.max(core+decorSetup,firstLaminateStock[gauge])+2*g.area*laminatePerFaceSquareMetre;
     }
-    const fittings=hardware(model).reduce((s,f)=>s+f.quantity*f.rate,0);
+    const fittings=hardware(model).filter(f=>f.rate!==null).reduce((s,f)=>s+f.quantity*f.rate,0);
     const result={total:oversize||!model.panels.length?null:Math.ceil(material+fabrication+fittings),currency:'GBP',beforeDelivery:true,oversize};
+    if(model.brace)result.quoteBrace=true;
     cachedPrices.set(model,result);
     return result;
   }
@@ -93,14 +113,24 @@ globalThis.SetKit = (() => {
     }
     return [...rows.values()];
   }
-  const dim=model=>[model.size.w,model.size.h,model.size.d].map(mm).join(' × ')+' mm';
+  const dim=model=>[model.size.w,model.size.h,overallDepth(model)].map(mm).join(' × ')+' mm';
   function csv(header,rows){
     const escape=v=>'"'+String(v).replaceAll('"','""')+'"';
     return '\uFEFF'+[header,...rows].map(row=>row.map(escape).join(',')).join('\r\n');
   }
   function partsCsv(model){
+    const review=p=>{
+      const outer=model.brace&&(p.kind==='horizontal'&&(p.level===0||p.level===model.tiers)||
+        p.kind==='upright'&&(p.x===0||p.x+p.w===model.size.w));
+      return reviewNote(p)+(outer?' '+braceReview:'');
+    };
     return csv(['Part ID','Part','Run','Bay','Length along grain (mm)','Width (mm)','Stock (mm)','Finish on both faces','Workshop review'],
-      model.panels.map(p=>[p.id,p.name,p.run===0?'Front':'Rear',p.cellId||'',p.length,p.width,p.thickness,finishName(p.finish),reviewNote(p)]));
+      model.panels.map(p=>[p.id,p.name,p.run===0?'Front':'Rear',p.cellId||'',p.length,p.width,p.thickness,finishName(p.finish),review(p)]));
+  }
+  function hardwareCsv(model){
+    const rows=hardware(model).map(f=>[f.name,f.quantity,
+      ...(model.brace?[f.rate===null?'Prototype · separate workshop quote':'Guide allowance']:[])]);
+    return csv(['Fitting','Quantity',...(model.brace?['Pricing']:[])],rows);
   }
   const stationHead=['Panel','Station','Face','U (mm)','V (mm)','Detail'];
   const stationDatum=p=>p.kind==='door'?'U from left (+X) viewed from the front run, V from bottom (+Z)':p.kind==='back'?'U from left (+X), V from bottom (+Z), centred on 6 mm edge':p.kind==='upright'?'U from front-run edge (+Y), V from panel bottom (+Z)':'U from left end (+X), V from front-run edge (+Y)';
@@ -156,7 +186,8 @@ globalThis.SetKit = (() => {
   }
   function stationsCsv(model,stations=stationsByPanel(model)){
     const datum=new Map(model.panels.map(p=>[p.id,stationDatum(p)]));
-    return csv([...stationHead,'Datum'],stationRows(stations).map(row=>[...row,datum.get(row[0])]));
+    const scope=model.brace?['C04 blind insert holes excluded pending workshop trial']:[];
+    return csv([...stationHead,'Datum',...(model.brace?['Scope']:[])],stationRows(stations).map(row=>[...row,datum.get(row[0]),...scope]));
   }
   function download(text,mime,name){
     const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime}));
@@ -380,20 +411,40 @@ globalThis.SetKit = (() => {
     root.append(controls,caption,holder,note('All sizes in mm. Each layout allows 10 mm edge trim and a 4 mm saw kerf. Back blanks include a provisional fit allowance.'));refresh();
   }
 
+  function cableElevation(model,left,bottom,scale,highlight){
+    const w=model.size.w,h=model.size.h-model.feetHeight;
+    const {inset:i,cableDiameter}=model.brace;
+    const g=svgNode('g',{transform:'translate('+left+' '+(bottom-model.feetHeight*scale)+') scale('+scale+' '+(-scale)+')'});
+    g.append(svgNode('title',{},'C04 prototype · '+braceSpan(model)+' nominal eye centres'));
+    for(const x of [0,w])for(const z of [0,h]){
+      const transform='translate('+x+' '+z+') scale('+(x?-1:1)+' '+(z?-1:1)+')';
+      g.append(svgNode('path',{transform,d:'M18 32 L32 18 H92 V30 L30 92 H18 Z',fill:accent}));
+    }
+    const cable={stroke:highlight?accent:graphite,'stroke-width':Math.max(cableDiameter,1.25/scale),'stroke-linecap':'round'};
+    g.append(line(i,i,w-i,h-i,cable),line(i,h-i,w-i,i,cable));
+    return g;
+  }
   function project(model,view,options={}){
     const plan=view==='Plan',side=view==='Side',rear=view==='Rear';
-    const W=380,H=198,realW=side?model.size.d:model.size.w,realH=plan?model.size.d:model.size.h;
+    const brace=options.brace===false?null:model.brace;
+    const depth=brace?overallDepth(model):model.size.d;
+    const shiftY=brace?.run===1?brace.rearAllowance:0;
+    const W=380,H=198,realW=side?depth:model.size.w,realH=plan?depth:model.size.h;
     const scale=Math.min((W-74)/realW,(H-52)/realH),width=realW*scale,height=realH*scale;
     const left=(W-width)/2+4,bottom=(H+height)/2-5;
     const svg=drawing(W,H,(options.title||view)+' · '+mm(realW)+' × '+mm(realH)+' mm');
     const rank=p=>plan?p.z+p.h:side?p.x+p.w:rear?p.y+p.d:-p.y;
+    const cable=brace&&!plan&&!side?cableElevation(model,left,bottom,scale,options.brace==='active'):null;
+    // Run 1 faces the opposite way. Looking into the bays, panels obscure the rear cables.
+    const behind=rear?brace?.run===1:brace?.run===0;
+    if(cable&&behind)svg.append(cable);
     let panels=model.panels;
     if(options.filter)panels=panels.filter(options.filter);
     if(!plan&&options.feet!==false){
       const drawn=new Set(panels.map(p=>p.id));
       for(const f of model.feet){
         if(!drawn.has(f.panelId))continue;
-        const centre=side?f.y:rear?realW-f.x:f.x;
+        const centre=side?f.y+shiftY:rear?realW-f.x:f.x;
         const foot=rec(left+(centre-f.diameter/2)*scale,bottom-(f.z+f.height)*scale,
           f.diameter*scale,f.height*scale,options.feet==='active'?'#b85c4b':'#393b38',{rx:Math.min(1,f.height*scale/4)});
         svg.append(foot);
@@ -401,10 +452,21 @@ globalThis.SetKit = (() => {
     }
     const items=[...panels].sort((a,b)=>rank(a)-rank(b));
     for(const p of items){
-      const u=side?p.y:rear?realW-p.x-p.w:p.x,v=plan?p.y:p.z;
+      const u=side?p.y+shiftY:rear?realW-p.x-p.w:p.x,v=plan?p.y+shiftY:p.z;
       const pw=side?p.d:p.w,ph=plan?p.d:p.h;
       const fill=options.active?(options.active(p)?'#b85c4b':'#dbd9d0'):colour(p.finish);
       svg.append(rec(left+u*scale,bottom-(v+ph)*scale,Math.max(.3,pw*scale),Math.max(.3,ph*scale),fill,{stroke:'#665e52','stroke-width':.65}));
+    }
+    if(cable&&!behind)svg.append(cable);
+    if(brace&&(side||plan)){
+      const y=brace.run===0?model.size.d:0,pad=brace.rearAllowance;
+      if(side){
+        for(const z of [model.feetHeight+9,model.size.h-9])
+          svg.append(rec(left+y*scale,bottom-(z+7)*scale,pad*scale,14*scale,graphite));
+      }else{
+        for(const x of [119,model.size.w-119])
+          svg.append(rec(left+(x-16)*scale,bottom-(y+pad)*scale,32*scale,pad*scale,graphite));
+      }
     }
     const dx=bottom+9,dy=left-7,right=left+width,top=bottom-height;
     svg.append(line(left,dx,right,dx),line(left,dx-3,left,dx+3),line(right,dx-3,right,dx+3),label(left+width/2,dx+14,mm(realW)+' mm'));
@@ -413,22 +475,28 @@ globalThis.SetKit = (() => {
     return svg;
   }
   function figure(title,diagram){const f=el('figure');f.append(el('figcaption',title),diagram);return f;}
+  const viewsFor=model=>model.brace||model.cells.some(c=>c.run===1)?['Front','Side','Plan','Rear']:['Front','Side','Plan'];
+  const braceView=model=>model.brace.run===1?'Front':'Rear';
+  const viewTitle=(model,v)=>model.brace&&braceView(model)===v?v+' · C04 cable X · prototype':v;
   function drawings(model){
-    const container=el('div',undefined,'sk-drawings');const views=['Front','Side','Plan'];if(model.cells.some(c=>c.run===1))views.push('Rear');
-    for(const v of views)container.append(figure(v,project(model,v)));return container;
+    const container=el('div',undefined,'sk-drawings');
+    for(const v of viewsFor(model))container.append(figure(viewTitle(model,v),project(model,v)));return container;
   }
   function exportDrawings(model){
-    const views=['Front','Side','Plan'];if(model.cells.some(c=>c.run===1))views.push('Rear');
-    const svg=drawing(780,Math.ceil(views.length/2)*218,'PLYBOX construction set dimensioned drawings · '+dim(model));
+    const views=viewsFor(model),height=Math.ceil(views.length/2)*218;
+    const svg=drawing(780,height+(model.brace?42:0),'PLYBOX construction set dimensioned drawings · '+dim(model));
     views.forEach((view,i)=>{
       const box=project(model,view),x=(i%2)*390,y=Math.floor(i/2)*218;
-      svg.append(label(x+195,y+15,view,{'font-weight':650,'font-size':14}));
+      svg.append(label(x+195,y+15,viewTitle(model,view),{'font-weight':650,'font-size':14}));
       box.setAttribute('x',x);box.setAttribute('y',y+18);box.setAttribute('width',390);box.setAttribute('height',198);svg.append(box);
     });
+    if(model.brace)svg.append(label(390,height+13,braceDepth(model)),
+      label(390,height+32,'C04 prototype · '+braceSpan(model)+' nominal eye centres · Verify on the squared sample before ordering.',{fill:accent}));
     download(new XMLSerializer().serializeToString(svg),'image/svg+xml','PLYBOX-construction-set-drawings.svg');
   }
 
   const joints={
+    brace:['C04 cable X · prototype','Four identical steel corners carry two adjustable 3 mm cables across the open back. Each plate sits 3 mm inside the rear edge. Short collars on one diagonal and tall collars on the other separate the wires by 1.5 mm at the crossing. A screw in each folded return leaves the outside faces clear. The frame connectors stay in place.'],
     blind:['Frame corner','The end of an upright meets the broad face of a horizontal panel. Confirm the connector pockets, insert and tool access on the chosen stock.'],
     through:['Stacked uprights','An upright on each side of a shared horizontal meets the same centreline. Trial the two-sided station before specifying the machining.'],
     seam:['Panel seam','Two horizontal blanks meet above the upright. Confirm the bearing and seam fitting on a physical sample.'],
@@ -438,6 +506,13 @@ globalThis.SetKit = (() => {
     foot:['Rubber foot','The Ø38 × 20 mm rubber foot follows the Furniture Studio’s Adam Hall 4909 detail. An M6 bolt secures it to an insert in the underside of the base. Select the insert and bolt lengths for the measured board thickness.'],
     depth:['Depth splice','The rear run meets the front run along a pair of upright edges. Check the proposed splice and lateral stability with panels removed.']
   };
+  function braceSummary(model){
+    const info=el('div',undefined,'sk-brace');
+    info.append(el('strong','C04 prototype · '+braceSpan(model)+' nominal eye centres'),
+      para(braceDepth(model)+' Square the frame and measure both diagonals before ordering.'),
+      note('The guide price excludes the brace. '+braceQuote+' Stability, anchorage and load capacity need separate checks.'));
+    return info;
+  }
   function jointDrawing(type){
     const svg=drawing(310,122,joints[type][0]+' section, schematic');
     const timber='#d2b791',metal='#515956',accent='#a95343';
@@ -461,7 +536,8 @@ globalThis.SetKit = (() => {
       blind:['frame-corner','Captive screw seated in the blind insert'],
       back:['removable-back','Upper release and lower locating pin'],
       door:['inset-door','Inside the open door and hinge cup section'],
-      drawer:['drawer-cover','Partially withdrawn drawer, exposed runner and Sekura 2 support']
+      drawer:['drawer-cover','Partially withdrawn drawer, exposed runner and Sekura 2 support'],
+      brace:['c04','Folded steel bracket with cable eye and a soft wall stop at the lower corner']
     };
     function graphic(id,full=false){
       if(!plates[id])return jointDrawing(id);
@@ -492,6 +568,7 @@ globalThis.SetKit = (() => {
         holder.append(note(id==='door'?'The 13 mm cup bore shown requires a different hinge for a 12 mm door.':'The 13 mm insert shown is too long for a 12 mm base. Sample-fit a shallow fixing.'));
       }
       if(id==='drawer')holder.append(runnerInfo(model));
+      if(id==='brace')holder.append(model.brace?braceSummary(model):note('Reference only. This design does not include a cable X.'));
       if(id==='blind'||id==='through'){
         const link=el('a','Open 3D connector study ↗');link.href='../joint-study.html';
         if(location.protocol==='http:' && navigator.serviceWorker?.controller?.scriptURL===new URL('offline-worker.js',location.href).href){
@@ -505,20 +582,27 @@ globalThis.SetKit = (() => {
       dialog.onclose=()=>{dialog.remove();trigger.focus({preventScroll:true});};
       dialog.showModal();
     }
-    for(const id of [...Object.keys(plates),...available.filter(id=>!plates[id])]){
+    const cards=[...Object.keys(plates),...available.filter(id=>!plates[id])];
+    if(model.brace)cards.sort((a,b)=>Number(b==='brace')-Number(a==='brace'));
+    for(const id of cards){
       const card=btn('',()=>enlarge(id,card),'sk-plate');
       card.setAttribute('aria-haspopup','dialog');
-      const caption=el('span',joints[id][0]);
+      const caption=el('span',joints[id][0]+(id==='brace'&&!model.brace?' · reference':''));
       caption.append(el('b','↗'));
       card.append(graphic(id),caption);
       grid.append(card);
     }
     const actions=el('div',undefined,'sk-buttons');
     actions.append(btn('Print workshop pack',()=>printSpec(model,config,true)),btn('Export hardware CSV',()=>download(
-      csv(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity])),'text/csv;charset=utf-8','PLYBOX-trial-hardware.csv')));
+      hardwareCsv(model),'text/csv;charset=utf-8','PLYBOX-trial-hardware.csv')));
+    if(model.brace){
+      const info=braceSummary(model),inspect=btn('Inspect the C04 corner ↗',()=>enlarge('brace',inspect));
+      inspect.setAttribute('aria-haspopup','dialog');info.append(inspect);root.append(info);
+    }
     root.append(el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity ])),...(f.runnerPairs?[runnerInfo(model)]:[]),actions,el('h3','Joint details'),note('Reference details for 18 mm ply. Select a drawing to enlarge it. The schedule above lists the fittings in your design.'),grid);
   }
   function drillingView(root,model){
+    if(model.brace)root.append(note(braceReview));
     const allStations=stationsByPanel(model);
     const panels=model.panels.filter(p=>allStations.has(p.id));
     if(!panels.length){root.append(note('No joint stations in this design.'));return;}
@@ -533,7 +617,7 @@ globalThis.SetKit = (() => {
       const rows=points.map(s=>[s.id,s.face,mm(s.u),s.v===null?'—':mm(s.v),s.label]);
       holder.replaceChildren(note(stationDatum(p)+' · Same orientation for both faces.'+(points.some(pt=>pt.v===null)?' Dashed lines mark upright centres.':'')));
       inspector(holder,points.map(s=>s.id+' · '+s.face+' · '+mm(s.u)+' / '+(s.v===null?'—':mm(s.v))),i=>drillDrawing(p,points,i),i=>{
-        const s=points[i];return s.face+'   ·   U '+mm(s.u)+(s.v===null?'':'   ·   V '+mm(s.v))+' mm   ·   '+s.label;
+        const s=points[i];return s.face+'   ·   U '+mm(s.u)+(s.v===null?'':'   ·   V '+mm(s.v))+' mm   ·   '+s.label+(model.brace?' · C04 holes excluded':'');
       },'PLYBOX-'+p.id.replaceAll(':','-'),stationHead.slice(1),rows,Math.max(0,points.findIndex(pt=>pt.v!==null)));
     }
     selector.onchange=()=>{
@@ -548,7 +632,7 @@ globalThis.SetKit = (() => {
   }
 
   function buildSteps(model){
-    return [
+    const steps=[
       ['Lay out the bases',p=>p.kind==='horizontal'&&p.level===0,'Match each base panel to its run and mark the upright centrelines.'+
         (model.feet.length?' Fit the inserts from the underside and bolt on the rubber feet before standing the base on the floor.':'')],
       ['Build the frame',p=>p.kind==='upright'||p.kind==='horizontal'&&p.level>0,'Build one tier at a time. Check the outer dimensions and diagonals as the shared uprights and horizontals go together.'],
@@ -557,6 +641,9 @@ globalThis.SetKit = (() => {
       ['Fit the adjustable shelves',p=>p.kind==='shelf','Press four supports into the uprights at the same height. Rest the shelf on all four flat pads.'],
       ['Install drawers and doors',p=>p.kind==='door'||p.kind.startsWith('drawer'),'Fit the selected opening hardware. Check front alignment and travel against the adjacent bays.']
     ].filter(s=>model.panels.some(s[1]));
+    if(model.brace)steps.splice(2,0,['Review the C04 cable X',()=>false,
+      'Keep the frame connectors in place. Check the four folded corners and both diagonals against the sample. Pair the 5 mm collars on one cable and the 9.5 mm collars on the other. Check locknut access, wire separation and pad clearance. The workshop must verify the fixings and tension before use.','brace']);
+    return steps;
   }
   function sequenceView(root,model){
     const steps=buildSteps(model);
@@ -568,8 +655,10 @@ globalThis.SetKit = (() => {
       previous.disabled=!step;next.disabled=step===steps.length-1;counter.textContent='Step '+(step+1)+' of '+steps.length;
       const active=steps[step],plots=el('div',undefined,'sk-drawings');
       const visible=p=>steps.slice(0,step+1).some(([,match])=>match(p));
-      for(const run of [0,1])if(model.cells.some(c=>c.run===run))plots.append(figure(run?'Rear run':'Front run',
-        project(model,run?'Rear':'Front',{filter:p=>p.run===run&&visible(p),active:active[1],feet:step===0?'active':true})));
+      const braceStep=active[3]==='brace';
+      const brace=braceStep?'active':steps.slice(0,step).some(s=>s[3]==='brace');
+      for(const run of [0,1])if(model.cells.some(c=>c.run===run))plots.append(figure(braceStep?'Cable side':run?'Rear run':'Front run',
+        project(model,braceStep?braceView(model):run?'Rear':'Front',{filter:p=>p.run===run&&visible(p),active:active[1],feet:step===0?'active':true,brace})));
       holder.replaceChildren(el('h3',active[0]),para(active[2]),plots,note('Highlighted parts are added at this stage.'));
     }
     root.append(ctrl,holder);refresh();
@@ -590,6 +679,7 @@ globalThis.SetKit = (() => {
     container.append(tabs,content);activate(0);
   }
   function spec(root,model,config){
+    if(model.brace)root.append(braceSummary(model));
     root.append(para(model.feet.length?'The overall height includes '+mm(model.feet[0].height)+' mm of ground clearance on '+model.feet.length+' rubber feet.':'The base sits directly on the floor.'),
       el('h3','Dimensioned drawings'),drawings(model),el('h3','Panel schedule'),
       table(['Component','Along grain × width','Stock','Finish','Qty'],groups(model).map(({part:p,qty})=>[p.name,mm(p.length)+' × '+mm(p.width)+' mm',p.thickness+' mm',finishName(p.finish),qty])),
@@ -602,7 +692,7 @@ globalThis.SetKit = (() => {
     document.querySelector('#set-kit-print')?.remove();
     const page=el('article',undefined,'sk-print');page.id='set-kit-print';
     page.append(el('div','PLYBOX · Construction Set','sk-print-brand'),el('h1',config.name||'Construction set'),el('p',(workshop?'Workshop review pack':'Design specification')+' · '+dim(model)+' overall (W × H × D)'),
-      el('p',(model.cells.length)+' bays · '+model.panels.length+' panels · guide price '+amount(estimate(model).total)+' before delivery'));
+      el('p',(model.cells.length)+' bays · '+model.panels.length+' panels · guide price '+amount(estimate(model).total)+' before delivery'+(model.brace?' · excludes C04 brace':'')));
     spec(page,model,config);
     if(workshop){
       const stages=el('ol');for(const [title,,detail] of buildSteps(model)){const stage=el('li');stage.append(el('b',title+' '),document.createTextNode(detail));stages.append(stage);}
@@ -610,7 +700,7 @@ globalThis.SetKit = (() => {
       page.append(el('h3','Build sequence'),stages,el('h3','Cutting layouts'),note('2440 × 1220 mm stock · 10 mm trim · 4 mm kerf. Grain runs along the long edge.'));
       const cuts=el('div',undefined,'sk-cut-print');
       sheets.forEach(({batch,sheet,i},index)=>cuts.append(figure('Sheet '+(index+1)+' · '+finishName(batch.material)+' · '+batch.thickness+' mm',sheetDrawing({batch,sheet,i}))));
-      page.append(cuts,el('h3','Joint and fitting stations'),note('For horizontals, U is from the left end and V is from the front-run edge. For uprights, U is from the front-run edge and V is from the panel bottom. Confirm all positions and tooling against the actual fittings.'),
+      page.append(cuts,el('h3','Joint and fitting stations'),note('For horizontals, U is from the left end and V is from the front-run edge. For uprights, U is from the front-run edge and V is from the panel bottom. Confirm all positions and tooling against the actual fittings.'+(model.brace?' '+braceReview:'')),
         table(stationHead,stationRows(stationsByPanel(model))));
     }
     document.body.append(page);document.documentElement.classList.add('sk-printing');
@@ -626,7 +716,7 @@ globalThis.SetKit = (() => {
     title.id='sk-title';heading.append(el('small',config.name||'Construction set'),title);
     const close=btn('×',()=>dialog.close(),'sk-close');close.setAttribute('aria-label','Close');header.append(heading,close);
     const body=el('div',undefined,'sk-body'),stats=el('div',undefined,'sk-stats'),price=estimate(model);
-    for(const [value,key] of [[model.cells.length,'Bays'],[model.panels.length,'Panels'],[amount(price.total),'Guide price']]){
+    for(const [value,key] of [[model.cells.length,'Bays'],[model.panels.length,'Panels'],[amount(price.total),model.brace?'Guide excludes brace':'Guide price']]){
       const cell=el('div');cell.append(el('strong',String(value)),el('small',key));stats.append(cell);
     }
     body.append(stats);
@@ -638,13 +728,14 @@ globalThis.SetKit = (() => {
       body.append(para(dim(model)+' overall (W × H × D)'),actions);spec(body,model,config);
     }
     if(type==='estimate'){
-      body.append(figure('Front elevation',project(model,'Front')),para(dim(model)+' overall (W × H × D)'),finishStats(model),
-        para(price.oversize?'The workshop will review the oversized panels before pricing.':'Your guide price covers the cut panels, laminate finishes and fittings shown in this design. Delivery is quoted separately.'),
+      body.append(figure(model.brace?'Cable side':'Front elevation',project(model,model.brace?braceView(model):'Front')),para(dim(model)+' overall (W × H × D)'),finishStats(model));
+      if(model.brace)body.append(braceSummary(model));
+      body.append(para(price.oversize?'The workshop will review the oversized panels before pricing.':model.brace?'The guide covers the panels, finishes and standard fittings before delivery.':'Your guide price covers the cut panels, laminate finishes and fittings shown in this design. Delivery is quoted separately.'),
         btn('Prepare quote enquiry',()=>{dialog.close();SetEnquiry.show(model,config,price);},'sk-primary'));
     }
     frame.append(header,body);dialog.append(frame);(document.fullscreenElement||document.body).append(dialog);
     dialog.addEventListener('close',()=>{dialog.remove();if(backFocus?.isConnected&&!document.querySelector('dialog[open]'))backFocus.focus?.({preventScroll:true});},{once:true});
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();
   }
-  return {estimate,show,layout,partsCsv,stationsCsv,hardware};
+  return {estimate,show,layout,partsCsv,stationsCsv,hardware,hardwareCsv};
 })();

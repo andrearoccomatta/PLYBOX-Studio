@@ -5,12 +5,12 @@
   <meta name="theme-color" content="#faf9f6"><meta name="robots" content="noindex">
   <title>Construction Set Studio · PLYBOX</title>
   <link rel="icon" href="../../plybox-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="kit.css?v=plans3"><link rel="stylesheet" href="enquiry.css">
+  <link rel="stylesheet" href="studio.css?v=c04"><link rel="stylesheet" href="kit.css?v=c04"><link rel="stylesheet" href="enquiry.css">
   <script defer src="../vendor/three.min.js"></script>
   <script defer src="../../model.js"></script><script defer src="../../kit.js"></script><script defer src="../pricing.js"></script>
-  <script defer src="model.js?v=plans3"></script><script defer src="../../fabrication.js"></script>
-  <script defer src="detail.js?v=plans3"></script><script defer src="viewer.js"></script><script defer src="kit.js?v=plans3"></script>
-  <script defer src="enquiry.js?v=8d24706"></script><script defer src="library.js"></script><script defer src="studio.js?v=8d24706"></script>
+  <script defer src="model.js?v=c04"></script><script defer src="../../fabrication.js"></script>
+  <script defer src="detail.js?v=plans3"></script><script defer src="viewer.js?v=c04"></script><script defer src="kit.js?v=c04"></script>
+  <script defer src="enquiry.js?v=c04"></script><script defer src="library.js"></script><script defer src="studio.js?v=c04"></script>
   <script>
     if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && 'serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -28,7 +28,7 @@
       <nav aria-label="Design and quote">
         <button type="button" id="library" class="slim" aria-label="My designs" title="My designs"><i data-icon="folder"></i><span>My designs</span></button>
         <button type="button" id="save" class="slim" aria-label="Save design" title="Save design"><i data-icon="save"></i><span>Save design</span></button>
-        <button type="button" id="price" class="price-button"><span><small>Guide price</small><strong id="priceValue">…</strong></span><span class="quote-label">Request quote</span><i data-icon="arrow"></i></button>
+        <button type="button" id="price" class="price-button"><span><small id="priceLabel">Guide price</small><strong id="priceValue">…</strong></span><span class="quote-label">Request quote</span><i data-icon="arrow"></i></button>
       </nav>
     </header>
     <main class="workspace">
@@ -45,7 +45,7 @@
           <button id="templates"><i data-icon="grid"></i>Templates</button></header>
         <div id="viewport" aria-label="Interactive furniture model"></div>
         <div class="board-controls">
-          <div class="view-group" role="group" aria-label="View"><button data-view="3d" aria-pressed="true">3D</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="underside">Underside</button><button data-view="rear">Rear</button></div>
+          <div class="view-group" role="group" aria-label="View"><button data-view="3d" aria-pressed="true">3D</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="underside">Underside</button><button data-view="rear">Rear</button><button id="braceView" data-view="brace" hidden title="Inspect a C04 bracket and cable eye">Brace detail</button></div>
           <div class="view-group icons" role="group" aria-label="Camera tools">
             <button id="pan" aria-label="Pan" title="Pan" aria-pressed="false"><i data-icon="pan"></i></button>
             <button id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button><button id="fit" aria-label="Fit view" title="Fit view"><i data-icon="fit"></i></button><button id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
@@ -67,6 +67,16 @@
               <div id="gridControls"><div class="two-fields"><div><label for="cols">Bays across</label><div class="step"><button data-step="cols:-1" aria-label="Fewer columns">−</button><input id="cols" type="number" min="1" max="10"><button data-step="cols:1" aria-label="More columns">+</button></div></div><div><label for="tiers">Tiers high</label><div class="step"><button data-step="tiers:-1" aria-label="Fewer tiers">−</button><input id="tiers" type="number" min="1" max="10"><button data-step="tiers:1" aria-label="More tiers">+</button></div></div></div>
               <div id="layoutMap" class="bay-map" aria-label="Edit grid bays"></div></div>
               <button id="addRun" hidden>Add a depth run</button><button id="removeRun" class="inline-link" hidden>Remove this run</button>
+            </div>
+            <div class="block brace-block">
+              <label class="field-line" for="braceToggle"><strong>Cable X bracing <span class="prototype">Prototype</span></strong><input type="checkbox" id="braceToggle" class="switch" aria-describedby="braceHint"></label>
+              <div class="brace-summary">
+                <img src="joints/c04-card.webp" width="68" height="60" alt="Red folded corner with cable and soft wall pad">
+                <div><p class="help" id="braceHint" aria-live="polite"></p>
+                  <button class="inline-link" id="braceExample" type="button" hidden>Open 4 × 4 template</button>
+                  <button class="inline-link" id="braceInspect" type="button" hidden>Inspect corner</button>
+                </div>
+              </div>
             </div>
             <div class="block"><h3 class="dimension-heading">Module dimensions <span>mm</span></h3><div class="seg" aria-label="Module sizing"><button id="standard" aria-pressed="true">Standard</button><button id="custom" aria-pressed="false">Custom</button></div>
               <div class="dimension-fields" id="sizeFields">
@@ -92,6 +102,7 @@
               <button id="operate" class="trial-button" type="button" hidden></button><label class="field-line" for="shelves"><strong id="shelvesLabel">Adjustable shelves</strong><select id="shelves"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
               <p id="drawerDeckHint" class="help" hidden></p>
               <label class="field-line" for="back"><strong id="backLabel">Removable back</strong><input type="checkbox" class="switch" id="back"></label>
+              <p class="help" id="backNote" hidden>Adding a back removes the full cable X. Undo restores it.</p>
               <button id="removeBay" class="inline-link">Remove top bay</button></div>
           </section>
           <section role="tabpanel" aria-labelledby="tab-finishes" id="pane-finishes" hidden>

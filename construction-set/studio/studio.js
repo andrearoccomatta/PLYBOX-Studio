@@ -14,6 +14,9 @@
     frameFinish:'birch',backFinish:'birch',frontFinish:'ember',backs:[],bays:{},finishes:{},seam:'continuous',seams:{}};
   const starters = {
     sideboard:{name:'Low sideboard',heights:[[1,1,1],[]],backs:['0:0:0','0:1:0','0:2:0'],bays:{'0:0:0':{front:'door',shelves:1},'0:1:0':{front:'open',shelves:1},'0:2:0':{front:'drawer',shelves:1}}},
+    bedside:{name:'Bedside cabinet',heights:[[1],[]],backs:['0:0:0'],bays:{'0:0:0':{front:'door',shelves:1}}},
+    c04:{name:'Open bookshelf',heights:[[4,4,4,4],[]],brace:'C04'},
+    'c04-wide':{name:'Low bookshelf',heights:[[2,2,2,2],[]],brace:'C04'},
     single:{name:'Single bay',heights:[[1],[]]},
     step:{name:'Stepped shelving',heights:[[3,2,1],[]],backs:['0:0:0','0:0:1','0:1:0'],backFinish:'forest'},
     island:{name:'Four-bay sample',heights:[[2,1],[1]],backs:['0:1:0','1:0:0'],backFinish:'ember'},
@@ -46,7 +49,7 @@
     if(!object(d)||typeof d.name!=='string'||d.name.length>150||!Array.isArray(d.heights)||d.heights.length!==2||
        !d.heights.every(r=>Array.isArray(r)&&r.length<=10&&r.every(h=>Number.isInteger(h)&&h>=0&&h<=10))||
        !SetModel.nominalThicknesses.includes(d.thickness)||typeof d.customSize!=='boolean'||!object(d.moduleSize)||
-       (d.feet!==undefined&&typeof d.feet!=='boolean')||
+       (d.feet!==undefined&&typeof d.feet!=='boolean')||(d.brace!==undefined&&d.brace!=='C04')||
        !Object.entries(SetModel.limits).every(([k,[min,max]])=>Number.isFinite(d.moduleSize[k])&&d.moduleSize[k]>=min&&d.moduleSize[k]<=max)||
        ![d.frameFinish,d.frontFinish,d.backFinish].every(isFinish)||!['continuous','perBay'].includes(d.seam)||
        !Array.isArray(d.backs)||d.backs.length>200||!object(d.bays)||!object(d.finishes))return false;
@@ -54,7 +57,8 @@
     if(!d.backs.every(present)||!Object.entries(d.bays).every(([id,v])=>present(id)&&object(v)&&fronts.includes(v.front)&&Number.isInteger(v.shelves)&&v.shelves>=0&&v.shelves<=3)||
        !Object.entries(d.finishes).every(([id,f])=>id.length<=64&&isFinish(f))||Object.keys(d.finishes).length>4000||
        (d.seams!==undefined&&(!object(d.seams)||!Object.entries(d.seams).every(([k,v])=>['top','base','middle'].includes(k)&&Object.hasOwn(patterns,v)))))return false;
-    return !SetModel.build(d).warnings.length;
+    const m=SetModel.build(d);
+    return !m.warnings.length && (!d.brace || !!m.brace);
   }
   function tidy(d,m){
     const bays=new Set(m.cells.map(c=>c.id)), panels=new Set(m.panels.map(p=>p.id));
@@ -88,6 +92,7 @@
       const [w,d,h]=part.size;
       $('partSize').textContent=part.fitting==='Rubber foot'?'Ø'+Number(w.toFixed(2))+' × '+mm(h):
         formatSize([w,d,h])+' · W × D × H';
+      if(part.description)$('partSize').textContent=part.description;
       $('partMeta').textContent=location+' · '+name+' · '+p.id;
       return;
     }
@@ -142,6 +147,10 @@
     if(previousView&&(d.seam!==config.seam||JSON.stringify(d.seams)!==JSON.stringify(config.seams)||
       JSON.stringify(d.heights)!==JSON.stringify(config.heights)))inspectedBay='';
     config=d;model=m;
+    if(!m.brace){
+      if(previousView?.camera==='brace')previousView.camera='3d';
+      if(camera==='brace'){renderer.reset();camera='3d';}
+    }
     for(const id of opened){const c=m.cells.find(item=>item.id===id);if(!c||c.front==='open')opened.delete(id);}
     if(!m.cells.some(c=>c.id===active&&c.run===run)){active=m.cells.find(c=>c.run===run)?.id||'';}
     selection=new Set(m.cells.filter(c=>c.run===run&&selection.has(c.id)).map(c=>c.id));
@@ -154,7 +163,12 @@
   function change(edit,remember=true,save=true){
     const d=copy(config);edit(d);
     if(JSON.stringify(d)===JSON.stringify(config))return false;
-    const m=SetModel.build(d);if(m.warnings.length){notify(m.warnings[0]);render();return false;}
+    let m=SetModel.build(d);if(m.warnings.length){notify(m.warnings[0]);render();return false;}
+    if(d.brace && !m.brace){
+      delete d.brace;
+      notify('Cable X removed. '+(m.braceLimit||'A removable back now occupies the rear opening.')+' Undo to restore.');
+      m=SetModel.build(d);
+    }
     tidy(d,m);adopt(d,m,remember);if(save)library?.autosave(config);return true;
   }
   function chooseDesign(d,remember=true){
@@ -269,7 +283,22 @@
     const backs=new Set(d.backs);
     for(const id of selection)if($('back').checked)backs.add(id);else backs.delete(id);
     d.backs=[...backs];
+    if(!d.backs.length && model.counts.backs && !model.braceLimit){
+      d.brace='C04';
+      notify('Cable X added to the open frame. Change it in Layout. Brace quoted separately.');
+    }
   });
+  $('braceToggle').onchange=()=>{
+    const checked=$('braceToggle').checked;
+    if(checked && model.braceLimit){renderInspector();return;}
+    const replaced=model.counts.backs;
+    if(change(d=>{
+      if(checked){d.backs=[];d.brace='C04';}
+      else delete d.brace;
+    }) && checked && replaced)notify('Cable X fitted in the preview. Undo to restore the back panels.');
+  };
+  $('braceInspect').onclick=()=>$('braceView').click();
+  $('braceExample').onclick=()=>{chooseDesign(preset('c04'));library.autosave(config);};
   $('front').onchange=()=>{for(const id of selection)opened.delete(id);bayChange({front:$('front').value});};
   $('shelves').onchange=()=>bayChange({shelves:Number($('shelves').value)});
   function movable(){return model.cells.filter(c=>selection.has(c.id)&&c.front!=='open');}
@@ -363,6 +392,16 @@
         slider.setAttribute('aria-valuetext',mm(value));
       }
       $('feet').checked=config.feet===true;
+      $('braceToggle').checked=!!model.brace;
+      $('braceToggle').disabled=!!model.braceLimit;
+      $('braceExample').hidden=!model.braceLimit;
+      $('braceInspect').hidden=!model.brace;
+      const backCount=model.counts.backs;
+      $('braceHint').textContent=model.brace
+        ? 'Two cables span the frame. Depth includes 18 mm rear pads. Brace quoted separately.'
+        : model.braceLimit || (backCount
+          ? 'Switch on to replace '+(backCount===1?'the back panel':'all '+backCount+' back panels')+' with one full-width X. Undo restores the panels.'
+          : 'Add two crossed cables and four folded steel corners. Allow 18 mm behind the frame.');
       $('thickness').value=config.thickness;$('seam').value=config.seam;$('seamHint').textContent='Seams land over uprights. Long runs split to fit the plywood sheet.';
       for(const key of ['top','base','middle'])$('seam-'+key).value=config.seams?.[key]||'';
     }else if(tab==='bays'){
@@ -381,6 +420,8 @@
         $('back').checked=chosen.every(c=>c.back);
         $('back').indeterminate=!$('back').checked&&chosen.some(c=>c.back);
         $('backLabel').textContent='Removable back'+($('back').indeterminate?' · Mixed':'');
+        $('backNote').hidden=!(model.brace || (model.counts.backs && !model.braceLimit));
+        $('backNote').textContent=model.brace?'Adding a back removes the cable X. Undo restores it.':'Removing the last back adds a cable X prototype. You can switch it off in Layout.';
         const drawer=chosen.some(c=>c.front==='drawer'),maxShelves=Math.min(...chosen.map(c=>c.maxShelves??3));
         for(const opt of $('shelves').options)opt.disabled=!opt.value||+opt.value>maxShelves;
         $('shelvesLabel').textContent=chosen.every(c=>c.front==='drawer')?'Shelves above drawer':'Adjustable shelves';
@@ -402,14 +443,19 @@
     }
   }
   function render(){
-    $('designTitle').textContent=config.name;$('designMeta').textContent=model.cells.length+' '+(model.cells.length===1?'bay':'bays')+' · '+config.thickness+' mm plywood';
-    for(const [key,id] of [['w','widthMetric'],['h','heightMetric'],['d','depthMetric']])$(id).textContent=mm(model.size[key]);
+    $('designTitle').textContent=config.name;$('designMeta').textContent=model.cells.length+' '+(model.cells.length===1?'bay':'bays')+' · '+config.thickness+' mm plywood'+(model.brace?' · C04 prototype':'');
+    $('braceView').hidden=!model.brace;
+    $('widthMetric').textContent=mm(model.size.w);
+    $('heightMetric').textContent=mm(model.size.h);
+    $('depthMetric').textContent=mm(model.brace?.installedDepth??model.size.d);
+    $('depthMetric').title=model.brace?'Includes the 18 mm rear pads. Allow for skirting.':'';
+    $('priceLabel').textContent=model.brace?'Excl. brace':'Guide price';
     $('priceValue').textContent=estimate.total===null?'On request':money.format(estimate.total);
-    $('price').setAttribute('aria-label','Request quote, guide price '+$('priceValue').textContent+' before delivery');
+    $('price').setAttribute('aria-label','Request quote, guide price '+$('priceValue').textContent+' before delivery'+(model.brace?', C04 brace quoted separately':''));
     $('undo').disabled=!past.length;$('redo').disabled=!future.length;
     renderInspector();syncCamera();draw();
   }
-  all('[data-view]').forEach(b=>{b.onclick=()=>{leaveCloseUp();camera=b.dataset.view;renderer.view(camera);syncCamera();draw();};});
+  all('[data-view]').forEach(b=>{b.onclick=()=>{leaveCloseUp();if(b.dataset.view==='brace'||camera==='brace')renderer.clearPart();camera=b.dataset.view;renderer.view(camera);syncCamera();draw();};});
   $('fit').onclick=fitView;$('zoomIn').onclick=()=>renderer.zoom(1.16);$('zoomOut').onclick=()=>renderer.zoom(1/1.16);
   $('pan').onclick=()=>{pan=!pan;renderer.setPan(pan);syncCamera();};
   $('dimensions').onclick=()=>{dimensions=!dimensions;syncCamera();draw();};
@@ -421,7 +467,12 @@
   };
   const fs=$('fullscreen');fs.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{notify('Use your browser’s full-screen command to expand the studio.');}};
   document.addEventListener('fullscreenchange',()=>{setPressed(fs,!!document.fullscreenElement);fs.setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen');});
-  for(const [id,s] of Object.entries(starters)){const b=el('button');b.className='template';b.dataset.preset=id;b.append(el('strong',s.name),el('small',s.heights.flat().reduce((n,h)=>n+h,0)+' bays'));b.onclick=()=>{chooseDesign(preset(id));library.autosave(config);$('templateDialog').close();selectTab('layout');};$('templateList').append(b);}
+  for(const [id,s] of Object.entries(starters)){
+    const b=el('button');b.className=s.brace?'template cable':'template';b.dataset.preset=id;
+    const qty=s.heights.flat().reduce((n,h)=>n+h,0);
+    b.append(el('strong',s.name),el('small',s.brace?s.heights[0].length+' × '+s.heights[0][0]+' · Cable X':qty+(qty===1?' bay':' bays')));
+    b.onclick=()=>{chooseDesign(preset(id));library.autosave(config);$('templateDialog').close();selectTab('layout');};$('templateList').append(b);
+  }
   $('templates').onclick=()=>{all('.template').forEach(b=>b.classList.toggle('active',config.preset===b.dataset.preset));$('templateDialog').showModal();};
   $('closeTemplates').onclick=()=>$('templateDialog').close();
   $('templateDialog').onclick=e=>{if(e.target===$('templateDialog'))$('templateDialog').close();};
@@ -438,8 +489,9 @@
       entry.searchParams.delete('layout');
       history.replaceState(history.state,'',entry);
     }
-    if(entry.searchParams.get('inspect')==='joint'){
-      $('inspectJoint').click();
+    const inspect=entry.searchParams.get('inspect');
+    if(inspect==='joint'||(inspect==='brace'&&model.brace)){
+      $(inspect==='joint'?'inspectJoint':'braceView').click();
       const url=new URL(location.href);url.searchParams.delete('inspect');history.replaceState(history.state,'',url);
     }
     document.body.dataset.ready='yes';

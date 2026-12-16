@@ -94,3 +94,35 @@ test('inside face cup offsets follow the model on both runs and exclude thin doo
     }
   }
 });
+
+test('C04 hardware is quoted separately and stays out of sheet layout and drilling coordinates',()=>{
+  for(const [heights,span,spares] of [
+    [[[1,1],[]],'756.7',0],
+    [[[],[2,2]],'1,011',4],
+    [[[4,4,4,4],[]],'2,132.2',12]
+  ]){
+    const frame={heights,backs:[]};
+    const base=make(frame),m=make({...frame,brace:'C04'});
+    const kit=SetKit.hardware(m).filter(r=>r.rate===null);
+    assert.deepEqual(Object.fromEntries(kit.map(r=>[r.id,r.quantity])),{
+      braceBrackets:4,braceScrews:8,bracePivots:4,braceCables:2,bracePads:4,braceInserts:8+spares
+    });
+    assert.equal(SetKit.estimate(m).total,SetKit.estimate(base).total);
+    assert.equal(SetKit.estimate(m).quoteBrace,true);
+    assert.deepEqual(SetKit.layout(m),SetKit.layout(base));
+    const fittings=SetKit.hardwareCsv(m);
+    assert.ok(fittings.includes(span+' mm nominal eye centres'));
+    assert.equal(fittings.match(/separate workshop quote/g).length,6);
+    assert.equal(SetKit.partsCsv(m).match(/C04 blind insert holes/g).length,2+2*m.tiers);
+    const stations=SetKit.stationsCsv(m).split('\r\n');
+    assert.equal(stations.length,SetKit.stationsCsv(base).split('\r\n').length);
+    assert.ok(stations.slice(1).every(r=>r.includes('C04 blind insert holes excluded')));
+  }
+});
+
+test('C04 is absent from schedules for unbraced and incompatible backed configurations',()=>{
+  for(const m of [make({heights:[[1,1]],backs:[]}),make({heights:[[1,1]],backs:['0:0:0'],brace:'C04'})]){
+    assert.ok(!SetKit.estimate(m).quoteBrace);
+    for(const fn of [SetKit.partsCsv,SetKit.hardwareCsv,SetKit.stationsCsv])assert.doesNotMatch(fn(m),/C04/);
+  }
+});

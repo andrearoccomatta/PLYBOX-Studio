@@ -5,7 +5,7 @@
   const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
   const palette = {birch:'#dfc39b', edge:'#bc996d', ember:'#c54631', chalk:'#ebe6d9',
     ochre:'#d7a541', forest:'#465d4e', blue:'#385ba0', grey:'#575957',
-    steel:'#898e8e', zinc:'#b6b9b7', graphite:'#464b49', brass:'#b99351', bore:'#4d3827', cutPly:'#96714d', rubber:'#383a38'};
+    oxide:'#ab3c2b', socket:'#161b1b', plug:'#cdaf83', steel:'#898e8e', zinc:'#b6b9b7', graphite:'#464b49', brass:'#b99351', bore:'#4d3827', cutPly:'#96714d', rubber:'#383a38'};
   const scriptURL = document.currentScript?.src || location.href;
   const asset = name => new URL('../../' + name, scriptURL).href;
   const faceData = [
@@ -157,7 +157,128 @@
     return stations.sort((a,b)=>score(b)-score(a))[0]||null;
   }
 
-  function makeState(model,options,cache,station) {
+  // C04 is an independent rear assembly. Its local coordinates measure across
+  // and up from a frame corner, then out behind the ply. Build convex faces for
+  // both renderers and the same hit test used by the other hardware.
+  function cableParts(model) {
+    const {w,d,h}=model.size, foot=model.feetHeight, rear=model.brace.run ? -1 : 1, datum=rear===1?d:0;
+    const {eyeSpan:length,inset,wireCentres,cableDiameter,plateInset,plateThickness,rearAllowance}=model.brace;
+    const ux=(w-2*inset)/length, uz=(h-foot-2*inset)/length;
+    const parts=[],holes=[];
+    const base=model.panels.find(p=>p.surface==='base'), top=model.panels.find(p=>p.surface==='top');
+    const circle=(r,n=16)=>Array.from({length:n},(_,i)=>[r*Math.cos(2*Math.PI*i/n),r*Math.sin(2*Math.PI*i/n)]);
+    const rounded=(x,z,rx,rz,r)=>[[1,1],[-1,1],[-1,-1],[1,-1]].flatMap(([u,v],i)=>
+      Array.from({length:5},(_,j)=>[x+u*(rx-r)+r*Math.cos((4*i+j)*Math.PI/8),z+v*(rz-r)+r*Math.sin((4*i+j)*Math.PI/8)]));
+    let shape;
+    // Sweep a counter-clockwise section perpendicular to its face. A bore is
+    // visible through the plate, even when the pivot and screws are removed.
+    function sweep(map,profile,start,end,mat,bore) {
+      const origin=map(0,0,0);
+      const normal=(a,b,c)=>map(a,b,c).map((v,i)=>v-origin[i]);
+      const face=(pts,n)=>shape.face(pts.map(p=>map(...p)),n,mat);
+      const loop=bore ? profile.flatMap(([x,y],i)=>{
+        const [a,b]=profile[(i+1)%profile.length],n=Math.ceil(Math.hypot(a-x,b-y)/5);
+        return Array.from({length:n},(_,j)=>[x+(a-x)*j/n,y+(b-y)*j/n]);
+      }):profile;
+      const wall=(a,b)=>{
+        const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
+        face([[...a,start],[...b,start],[...b,end],[...a,end]],normal(dy/l,-dx/l,0));
+      };
+      const rim=([x,y])=>{
+        const [u,v,r]=bore,t=r/Math.hypot(x-u,y-v);
+        return [u+(x-u)*t,v+(y-v)*t];
+      };
+      for(let i=0;i<loop.length;i++){
+        const a=loop[i],b=loop[(i+1)%loop.length];wall(a,b);
+        if(!bore)continue;
+        const p=rim(a),q=rim(b);wall(q,p);
+        for(const t of [start,end])face([[...a,t],[...b,t],[...q,t],[...p,t]],normal(0,0,t===end?1:-1));
+      }
+      if(!bore)for(const t of [start,end])face(loop.map(p=>[...p,t]),normal(0,0,t===end?1:-1));
+    }
+    function button(map,L){
+      sweep(map,circle(2.5),-L,0,'graphite');
+      sweep(map,circle(4.7),0,1.7,'graphite');
+      sweep(map,circle(4.0),1.7,2.75,'graphite',[0,0,1.72]);
+      sweep(map,circle(1.73,6),1.71,1.8,'socket');
+    }
+    function part(name,key,owner,offset,attached,description,make){
+      shape=shapeBuilder();make();
+      const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+      for(const point of shape.points)for(let i=0;i<3;i++){
+        lo[i]=Math.min(lo[i],point[i]);hi[i]=Math.max(hi[i],point[i]);
+      }
+      const centre=lo.map((n,i)=>(n+hi[i])/2),bounds=hi.map((n,i)=>n-lo[i]);
+      for(const p of shape.points)for(let i=0;i<3;i++)p[i]-=centre[i];
+      const component={name,id:['C04',name,key].join('|'),description};
+      parts.push({shape,owner,offset,attached,component,centre,bounds,c:1,s:0,scale:[1,1,1]});
+    }
+    for(const sx of [1,-1]){
+      const sideX=sx===1?0:w;
+      const posts=model.panels.filter(p=>p.kind==='upright' && (sx===1?p.x===0:p.x+p.w===w));
+      // Each outside upright is drilled at both ends for reuse when a tier is added.
+      for(const p of posts)for(const dir of [1,-1]){
+        const z=dir===1?p.z+50:p.z+p.h-50,x=sideX+sx*18,y=datum-rear*26;
+        const spare=dir===1?p.tier>0:p.tier<model.tiers-1;
+        holes.push({kind:'hole',panelId:p.id,center:[x,y,z],axis:0,sign:sx,radius:5.05,depth:11});
+        part(spare?'Capped C04 insert':'C04 upright insert',p.id+'|'+dir,p,[0,0,0],true,'M5 · blind insert',()=>{
+          const map=(a,b,t)=>[x+sx*t,y+a,z+b];
+          sweep(map,circle(5),-10,0,'brass',[0,0,2.5]);
+          if(spare)sweep(map,circle(5.04),0,.12,'plug');
+        });
+      }
+      for(const sz of [1,-1]){
+        const cap=sz===1?base:top,post=posts.find(p=>p.tier===(sz===1?0:model.tiers-1));
+        const id=sx+'|'+sz,far=sx*sz===rear,plane=wireCentres[Number(far)];
+        const corner=(x,z,t)=>[sideX+sx*x,datum+rear*t,(sz===1?foot:h)+sz*z];
+        const shift=t=>[0,rear*t,0];
+        const pivot=(x,z,t)=>corner(inset+x,inset+z,t);
+        const cable=(u,v,t)=>corner(inset+u*ux-v*uz,inset+u*uz+v*ux,plane+t);
+        const axis=(a,b,t)=>cable(t,a,b);
+        const legs=[(x,t,z)=>corner(x,z,t),(x,t,z)=>corner(z,x,t)];
+        part('C04 folded corner',id,cap,shift(68),false,'3 mm folded steel · 3 mm inset',()=>{
+          sweep(corner,[[24,32],[28,32],[32,28],[32,24],[92,24],[92,29],[91,31],[31,91],[29,92],[24,92]],
+            -plateInset-plateThickness,-plateInset,'oxide',[inset,inset,2.75]);
+          for(const leg of legs){
+            sweep(leg,[[32,-36],[33,-39],[36,-40],[88,-40],[91,-39],[92,-36],[92,-9],[32,-9]],18,21,'oxide',[68,-26,2.95]);
+            // 3 mm inside radius, 6 outside. Stop each bend short of the relief.
+            const arc=(r,i)=>[24-r*Math.cos(i*Math.PI/12),-9+r*Math.sin(i*Math.PI/12)];
+            for(let i=0;i<6;i++)sweep((v,t,u)=>leg(u,t,v),[arc(6,i+1),arc(6,i),arc(3,i),arc(3,i+1)],32,92,'oxide');
+          }
+        });
+        holes.push({kind:'hole',panelId:cap.id,center:corner(68,18,-26),axis:2,sign:sz,radius:5.05,depth:11});
+        part('C04 cap insert',id,cap,[0,0,0],true,'M5 · blind insert',()=>
+          sweep((a,b,t)=>legs[0](68+a,-26+b,t),circle(5),8,18,'brass',[0,0,2.5]));
+        legs.forEach((leg,i)=>part('C04 fixing screw',id+'|'+i,i?post:cap,
+          [i?sx*30:0,rear*68,i?0:sz*30],false,'M5 × 12 mm · button head',()=>button((a,b,t)=>leg(68+a,-26+b,21+t),12)));
+        part('C04 wall stop',id,cap,shift(35),true,'32 × 14 mm · 18 mm projection',()=>{
+          const pad=rounded(119,9,16,7,5);
+          sweep(corner,pad,0,12,'rubber');sweep(corner,pad,12,rearAllowance,'chalk');
+        });
+        part('C04 pivot nut',id,cap,shift(45),false,'M5 · washer and locking nut',()=>{
+          sweep(pivot,circle(5),-7,-6,'zinc',[0,0,2.65]);
+          sweep(pivot,circle(8/Math.sqrt(3),6),-12,-7,'graphite',[0,0,2.5]);
+        });
+        part('C04 spacer',id,cap,shift(88),false,plane+' mm collar',()=>
+          sweep(pivot,circle(4.85),-3,plane-1.5,'zinc',[0,0,2.65]));
+        part('C04 pivot screw',id,cap,shift(145),false,'M5 × '+(far?25:20)+' mm',()=>
+          button((a,b,t)=>pivot(a,b,t+plane+1.5),far?25:20));
+        part('C04 adjustable eye',id,cap,shift(112),false,'M5 · threaded eye and locknut',()=>{
+          sweep(cable,circle(6,20),-1.5,1.5,'zinc',[0,0,2.75]);
+          sweep(cable,[[4,-3],[10,-3],[10,3],[4,3]],-1.5,1.5,'zinc');
+          sweep(axis,circle(2.5),10,16,'steel');
+          sweep(axis,circle(8/Math.sqrt(3),6),16,20,'zinc');
+          sweep(axis,circle(3.5),20,83,'zinc');
+        });
+        // One continuous run per pair of opposite eyes, including in exploded view.
+        if(sz===1)part('C04 cable',id,cap,shift(112),false,'Ø3 mm · '+length.toFixed(1)+' mm eye centres',()=>
+          sweep(axis,circle(cableDiameter/2,12),83,length-83,'graphite'));
+      }
+    }
+    return {parts,holes};
+  }
+
+  function makeState(model,options,cache,station,braceFocus=false) {
     const cells=new Map(model.cells.map(c=>[c.id,c]));
     const opened=new Set(options.opened||[]), amount=clamp(Number(options.explode)||0,0,1);
     const panels=station?model.panels.filter(p=>p.id===station.panelId||p.id===station.uprightId):model.panels;
@@ -180,13 +301,26 @@
       const shape=primitiveShape(part.kind,axis,part.segments||(part.radius>10?24:12),part.innerRadius?part.innerRadius/part.radius:0);
       hardware.push({component:part.component,owner:p,shape,material:part.material,c,s,shift:pos,scale});
     }
+    if(model.brace && !station){
+      if(!cache.has('C04'))cache.set('C04',cableParts(model));
+      const {parts,holes}=cache.get('C04');
+      for(const op of holes){
+        if(!operations.has(op.panelId))operations.set(op.panelId,[]);
+        operations.get(op.panelId).push(op);
+      }
+      for(const part of parts){
+        const {owner,offset,centre,attached}=part,pose=owners.get(owner.id);
+        const shift=centre.map((v,i)=>v+amount*offset[i]+(attached?pose.shift[i]-[owner.x,owner.y,owner.z][i]:0));
+        hardware.push({...part,shift});
+      }
+    }
     for(const item of items)item.shape=panelShape(item.p,operations.get(item.p.id),cache);
     const low=[0,0,0], high=[model.size.w,model.size.d,model.size.h];
     for(const item of items) for(const pt of item.points) for(let k=0;k<3;k++){
       low[k]=Math.min(low[k],pt[k]); high[k]=Math.max(high[k],pt[k]);
     }
     for(const it of hardware){
-      const extent=[Math.abs(it.c)*it.scale[0]+Math.abs(it.s)*it.scale[1],Math.abs(it.s)*it.scale[0]+Math.abs(it.c)*it.scale[1],it.scale[2]];
+      const extent=it.bounds||[Math.abs(it.c)*it.scale[0]+Math.abs(it.s)*it.scale[1],Math.abs(it.s)*it.scale[0]+Math.abs(it.c)*it.scale[1],it.scale[2]];
       for(let i=0;i<3;i++){low[i]=Math.min(low[i],it.shift[i]-extent[i]/2);high[i]=Math.max(high[i],it.shift[i]+extent[i]/2);}
     }
     let focus=null;
@@ -196,6 +330,11 @@
       const a=anchor(station.panelId,position),b=anchor(station.uprightId,[serviceX,position[1],position[2]+(side==='+z'?15:-15)]);
       b[0]+=(serviceFace==='+x'?1:-1)*13*amount;
       focus={centre:a.map((v,i)=>(v+b[i])/2),span:155+Math.hypot(...a.map((v,i)=>v-b[i])),labels};
+    }
+    if(braceFocus && model.brace && !station){
+      const rear=model.brace.run?-1:1;
+      const centre=[rear===1?model.size.w-85:85,(rear===1?model.size.d:0)+rear*(-9+amount*66),model.feetHeight+73];
+      focus={centre,span:230+amount*155,labels};
     }
     return {model,options,items,hardware,cells,low,high,amount,focus};
   }
@@ -234,8 +373,9 @@
     const scale=item.scale || [1,1,1];
     const local=v=>rotate(v,item.c,-item.s).map((n,i)=>n/scale[i]);
     const start=local(origin.map((v,i)=>v-item.shift[i])), ray=local(direction);
-    const lo=item.p?[0,0,0]:[-.5,-.5,-.5];
-    if(rayDistance(start,ray,lo,item.size||[1,1,1])===Infinity)return Infinity;
+    const size=item.size||item.bounds||[1,1,1];
+    const lo=item.p?[0,0,0]:size.map(n=>-n/2);
+    if(rayDistance(start,ray,lo,size)===Infinity)return Infinity;
     const {points,faces}=item.shape;
     let nearest=Infinity;
     for(const {ids,normal} of faces){
@@ -282,7 +422,7 @@
       points=corners(low,size).map(pt=>rotate(pt,parts[0].c,parts[0].s));
     }
     const centre=points[0].map((v,i)=>(v+points[7][i])/2);
-    return {id,panel,points,outline,centre,size,fitting:parts[0]?.component.name};
+    return {id,panel,points,outline,centre,size,fitting:parts[0]?.component.name,description:parts[0]?.component.description};
   }
 
   function gpu(canvas, refresh) {
@@ -389,7 +529,7 @@
             mesh=new T.InstancedMesh(g,mat,instances.length);mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;
             group.add(mesh);meshes.set(id,mesh);
           }
-          if(!id){
+          if(!id && instances[0].p){
             const attr=g.getAttribute('grainPhase');
             if(!attr||attr.count!==instances.length)g.setAttribute('grainPhase',new T.InstancedBufferAttribute(Float32Array.from(instances,it=>it.phase),1));
             else {instances.forEach((it,i)=>attr.setX(i,it.phase));attr.needsUpdate=true;}
@@ -579,9 +719,10 @@
     }
   }
   function markDimensions(overlay,state,setup) {
-    const size=[state.model.size.w,state.model.size.d,state.model.size.h], labels=['W','D','H'];
-    const pts=corners([0,0,0],size).map(setup.onScreen);
-    const centre=setup.onScreen(size.map(v=>v/2));
+    const allowance=state.model.brace?.rearAllowance||0,origin=[0,state.model.brace?.run?-allowance:0,0];
+    const size=[state.model.size.w,state.model.size.d+allowance,state.model.size.h], labels=['W','D','H'];
+    const pts=corners(origin,size).map(setup.onScreen);
+    const centre=setup.onScreen(size.map((v,i)=>origin[i]+v/2));
     const used=[], reserved=[], smaller=setup.width<500, offset=smaller?15:24;
     for(const axis of [0,2,1]){
       const bit=1<<axis;
@@ -637,7 +778,7 @@
     let canvas=makeCanvas();host.append(canvas);
     let state,setup,pendingModel,pendingOptions,openSignature='',raf=0,dirty=false,destroyed=false,panMode=false,viewName='3d',focusId='';
     const shapeCache=new Map();
-    let partId='';
+    let partId='',braceFocus=false;
     const cam={scale:0,az:.46,el:.23,zoom:1,panX:0,panY:0};
     const schedule=()=>{if(!destroyed && !raf)raf=requestAnimationFrame(draw);};
     let painter=gpu(canvas,schedule);
@@ -647,7 +788,7 @@
     function draw(){
       raf=0;if(!pendingModel)return;
       if(dirty){
-        state=makeState(pendingModel,pendingOptions,shapeCache,focusId?chooseStation(pendingModel,focusId):null);
+        state=makeState(pendingModel,pendingOptions,shapeCache,focusId?chooseStation(pendingModel,focusId):null,braceFocus);
         painter.set(state);
         dirty=false;
         if(partId){
@@ -693,16 +834,18 @@
       cam.panX=cam.panY=0;
       schedule();
     }
-    function view(name){
+    function view(name,model=pendingModel){
       const presets={'3d':[.46,.23],front:[0,0],rear:[Math.PI,0],side:[Math.PI/2,0],underside:[0,-Math.PI/2]};
+      if(model?.brace)presets.brace=[model.brace.run ? .55 : Math.PI+.55,.32];
       if(!Object.hasOwn(presets,name))name='3d';
+      if(braceFocus || name==='brace'){clearPart();braceFocus=name==='brace';dirty=true;}
       if(focusId){clearPart();focusId='';dirty=true;}
       [cam.az,cam.el]=presets[name];if(!partId)cam.zoom=1;cam.panX=cam.panY=0;viewName=name;schedule();
     }
     function focusJoint(bayId){
       if(!pendingModel)return false;
       const station=chooseStation(pendingModel,bayId);if(!station)return false;
-      clearPart();focusId=bayId;dirty=true;viewName='3d';
+      clearPart();braceFocus=false;focusId=bayId;dirty=true;viewName='3d';
       const az=station.serviceFace==='+x'?1.03:-1.03;
       cam.az=station.run===0?az:Math.PI-az;cam.el=station.side==='+z'?.25:-.25;
       cam.zoom=1;cam.panX=cam.panY=0;schedule();return true;
@@ -786,7 +929,8 @@
     return {
       update(model,options={}){
         if(!model?.panels||!model?.size)return;
-        if(options.view && options.view!==pendingOptions?.view)view(options.view);
+        if(braceFocus && !model.brace){view('3d');handlers.onView?.('3d');}
+        if(options.view && options.view!==pendingOptions?.view)view(options.view,model);
         const nextOpen=Array.from(options.opened||[]).sort().join('|');
         if(model!==pendingModel){shapeCache.clear();dirty=true;}
         if(options.explode!==pendingOptions?.explode || nextOpen!==openSignature)dirty=true;

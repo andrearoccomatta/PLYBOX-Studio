@@ -39,12 +39,15 @@ window.SetEnquiry = (() => {
       [counts.drawerDecks, 'lift-off drawer cover'], [counts.shelves, 'adjustable shelf', 'adjustable shelves'],
       [counts.backs, 'removable back']
     ];
-    const footCount = model.feet.length;
+    const footCount = model.feet.length, brace=model.brace;
+    const price=Number.isFinite(estimate?.total) ? gbp.format(estimate.total) + ' before delivery' : 'Workshop quote required';
     return {
-      price: Number.isFinite(estimate?.total) ? gbp.format(estimate.total) + ' before delivery' : 'Workshop quote required',
-      size: [model.size.w, model.size.h, model.size.d].map(n => mm.format(n)).join(' × ') + ' mm (W × H × D)',
+      price: brace ? price + ' · excludes C04, please quote separately' : price,
+      size: [model.size.w, model.size.h, brace?.installedDepth??model.size.d].map(n => mm.format(n)).join(' × ') + ' mm (W × H × D)' +
+        (brace?' including '+brace.rearAllowance+' mm rear pads':''),
       items: items.filter(([n]) => n > 0)
-        .map(([n, word, plural]) => n + ' ' + (n === 1 ? word : (plural || word + 's'))).join(' · '),
+        .map(([n, word, plural]) => n + ' ' + (n === 1 ? word : (plural || word + 's'))).join(' · ') +
+        (brace?' · C04 cable X prototype · 4 folded brackets · 2 cables, '+brace.eyeSpan.toFixed(1)+' mm nominal eye centres · workshop review required':''),
       base: footCount ? mm.format(model.size.h - model.feetHeight) + ' mm cabinet on ' + footCount +
         ' rubber feet · ' + mm.format(model.feetHeight) + ' mm ground clearance' : 'Directly on the floor',
       finish: Array.from(finishCounts, ([key,n]) => (finishes[key] || key || 'Natural birch') + ' × ' + n).join(' · '),

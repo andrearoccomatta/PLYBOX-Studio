@@ -158,3 +158,34 @@ test('one support pattern uses the upright datum for different shelf edge gaps',
     }
   }
 });
+
+test('C04 fits the same frame as an open grid and measures between eyes, independently of the feet',()=>{
+  for (const [across,tiers] of [[2,1],[2,2],[4,2],[4,4]]) {
+    for (const feet of [true,false]) for (const run of [0,1]) {
+      const heights=[[],[]];
+      heights[run]=Array(across).fill(tiers);
+      const open=build({heights,feet});
+      const m=build({heights,feet,brace:'C04'});
+      assert.equal(open.brace,null);
+      assert.deepEqual(m.panels,open.panels);
+      assert.equal(m.brace.run,run);
+      assert.equal(m.brace.eyeSpan,Math.hypot(378*across+18-96,414*tiers+18-96));
+      assert.equal(m.brace.installedDepth,414);
+      assert.equal(m.size.d,396);
+      assert.equal(m.fittings.braceScrews,8);
+      assert.equal(m.fittings.braceInserts,4+4*tiers);
+      assert.equal(m.fittings.bodies,open.fittings.bodies);
+    }
+  }
+});
+
+test('Unsupported C04 layouts never retain active hardware',()=>{
+  for(const change of [{backs:['0:0:0']},{heights:[[1,2]]},{heights:[[1,0,1]]},{heights:[[1],[1]]},
+    {seam:'perBay'},{thickness:24},{customSize:true,moduleSize:{d:410}},{bays:{'0:0:0':{front:'drawer'}}}]){
+    const m=build({heights:[[2,2]],brace:'C04',...change});
+    assert.equal(m.brace,null,JSON.stringify(change));
+    assert.equal(m.fittings.braceInserts,undefined);
+    assert(m.reviewNotes.some(n=>n.includes('inactive')));
+    if (change.backs) assert.equal(m.counts.backs,1);
+  }
+});

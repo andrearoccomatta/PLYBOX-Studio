@@ -56,6 +56,33 @@
     return runs;
   }
 
+  // C04 mounts to the four corners of a single uninterrupted rear opening.
+  // Keep the frame envelope independent of the pad projection and foot height.
+  function rearBracing(cfg, frame) {
+    const {size, runs, heights, cells, tiers, thickness, moduleSize, fittings, feetHeight, counts}=frame;
+    const run=cells[0]?.run;
+    const cols=heights[run]?.flatMap((n,i)=>n?[i]:[]) || [];
+    const endBay=c=>c.col===cols[0] || c.col===cols.at(-1);
+    let braceLimit='';
+    if(runs!==1)braceLimit='Use one depth run so the rear corners stay clear.';
+    else if(cols.at(-1)-cols[0]+1!==cols.length || cells.length!==cols.length*tiers)
+      braceLimit='Make the grid rectangular with all columns the same height.';
+    else if(thickness!==18 || moduleSize.w!==396 || moduleSize.h!==432 || moduleSize.d!==396)
+      braceLimit='Choose standard modules and 18 mm plywood for this prototype.';
+    else if(fittings.seamKits)braceLimit='Use continuous horizontal panels that fit one sheet length.';
+    else if(cells.some(c=>endBay(c) && (c.tier===0 || c.tier===tiers-1) && c.front==='drawer'))
+      braceLimit='Keep drawers out of the four corner bays to leave room for the folded brackets.';
+    if(cfg.brace!=='C04' || counts.backs || braceLimit)return {brace:null,braceLimit};
+    const inset=48, rearAllowance=18;
+    const eyeSpan=Math.hypot(size.w-2*inset,size.h-feetHeight-2*inset);
+    const brace={revision:'C04',run,eyeSpan,inset,rearAllowance,installedDepth:round(size.d+rearAllowance),
+      cableDiameter:3,wireCentres:[5,9.5],plateInset:3,plateThickness:3};
+    // Four cap inserts and one at each end of both outer uprights per tier.
+    // Only eight are occupied. Plug the spare positions for reconfiguration.
+    Object.assign(fittings,{braceBrackets:4,braceCables:2,braceScrews:8,braceInserts:4+4*tiers,bracePads:4,bracePivots:4});
+    return {brace,braceLimit};
+  }
+
   function build(input={}) {
     const cfg = input || {};
     const warnings=[], reviewNotes=[];
@@ -270,7 +297,10 @@
       reviewNotes.push('Workshop review covers stability, anchoring and bracing for this layout.');
     if (thickness!==18) reviewNotes.push('Check connector embedment in the selected core before machining.');
     const size=panels.reduce((v,p)=>({w:Math.max(v.w,round(p.x+p.w)),h:Math.max(v.h,round(p.z+p.h)),d:Math.max(v.d,round(p.y+p.d))}),{w:0,h:0,d:0});
-    return {heights,thickness,moduleSize,blank:standard,pitchX,pitchZ,widthClear,heightClear,longLength:round(2*w-thickness),
+    const {brace,braceLimit}=rearBracing(cfg,{size,runs,heights,cells,tiers,thickness,moduleSize,fittings,feetHeight,counts});
+    if(brace)reviewNotes.push('C04 cable X prototype. Quote separately. Verify fixings, cable lengths, wall clearance and stability on the assembled frame before manufacture.');
+    else if(cfg.brace==='C04')reviewNotes.push('C04 is inactive. '+(braceLimit||'Remove every back panel to fit the cable X.'));
+    return {heights,thickness,moduleSize,brace,braceLimit,blank:standard,pitchX,pitchZ,widthClear,heightClear,longLength:round(2*w-thickness),
       columns,tiers,runs,panels,cells,nodes,depthConnections,feetHeight,feet,shelfSupports,cuts:[...cutsBySpec.values()],fittings,counts,size,warnings,reviewNotes};
   }
   const api={build,maxColumns,maxTiers,nominalThicknesses,finishIds,limits};

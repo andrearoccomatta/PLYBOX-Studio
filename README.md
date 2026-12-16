@@ -4,6 +4,14 @@ A browser-based designer for modular plywood furniture. Start with a sideboard, 
 
 [Open PLYBOX Studio](https://plybox.xyz/)
 
+## Construction Set Studio
+
+The public configurator lives in `construction-set/studio/`. Try the [open 4 × 4](https://plybox.xyz/?layout=c04), [low 4 × 2](https://plybox.xyz/?layout=c04-wide) or [C04 corner](https://plybox.xyz/?layout=c04&inspect=brace). The original standalone designer remains available at the repository root.
+
+The C04 prototype uses two adjustable cables across one rectangular open back. It requires standard 18 mm modules, continuous horizontals and clear corner bays. Four 18 mm rear pads increase the nominal depth from 396 to 414 mm before allowing for skirting. The guide price excludes the brace kit and delivery. Confirm all machining, cable lengths, attachment, stability and costs with the workshop before production.
+
+Run `node --test tests/*.test.cjs construction-set/studio/*.test.cjs` from the repository root to test both designers.
+
 ## Run locally
 
 Open `index.html` in a modern browser. For link sharing or an embedded deployment, serve this directory over HTTP or HTTPS. The app has no build step, package dependencies, external textures or font requests.
