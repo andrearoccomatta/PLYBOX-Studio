@@ -6,15 +6,17 @@
   const copy = value => JSON.parse(JSON.stringify(value));
   const mm = n => n.toLocaleString('en-GB',{maximumFractionDigits:2})+' mm';
   const money = new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:0});
-  const accents = {birch:Plybox.finishes.birch,...Plybox.finishes};
+  const accents = {birch:Plybox.finishes.birch,ember:Plybox.finishes.ember,...Plybox.finishes};
   const patterns = {continuous:'Continuous',leftPair:'Pairs from the left',rightPair:'Pairs from the right',perBay:'One panel per bay'};
   const fronts = ['open','door','drawer'];
   const singleSize = t => ({w:396,h:396+2*t,d:396});
   const base = {name:'',preset:'',heights:[[1],[]],moduleSize:singleSize(18),thickness:18,customSize:false,feet:true,
     frameFinish:'birch',backFinish:'birch',frontFinish:'ember',backs:[],bays:{},finishes:{},seam:'continuous',seams:{}};
   const starters = {
-    sideboard:{name:'Low sideboard',heights:[[1,1,1],[]],backs:['0:0:0','0:1:0','0:2:0'],bays:{'0:0:0':{front:'door',shelves:1},'0:1:0':{front:'open',shelves:1},'0:2:0':{front:'drawer',shelves:1}}},
+    sideboard:{name:'Low sideboard',heights:[[1,1,1],[]],backs:['0:0:0','0:1:0','0:2:0'],bays:{'0:0:0':{front:'door',shelves:1},'0:1:0':{front:'open',shelves:1},'0:2:0':{front:'door',shelves:1}}},
+    drawer:{name:'Drawer sideboard',heights:[[1,1,1],[]],backs:['0:0:0','0:1:0','0:2:0'],bays:{'0:0:0':{front:'door',shelves:1},'0:1:0':{front:'open',shelves:1},'0:2:0':{front:'drawer',shelves:0}}},
     bedside:{name:'Bedside cabinet',heights:[[1],[]],backs:['0:0:0'],bays:{'0:0:0':{front:'door',shelves:1}}},
+    starter:{name:'Two-bay starter',heights:[[1,1],[]],brace:'C04'},
     c04:{name:'Open bookshelf',heights:[[4,4,4,4],[]],brace:'C04'},
     'c04-wide':{name:'Low bookshelf',heights:[[2,2,2,2],[]],brace:'C04'},
     single:{name:'Single bay',heights:[[1],[]]},
@@ -54,7 +56,7 @@
        ![d.frameFinish,d.frontFinish,d.backFinish].every(isFinish)||!['continuous','perBay'].includes(d.seam)||
        !Array.isArray(d.backs)||d.backs.length>200||!object(d.bays)||!object(d.finishes))return false;
     const present=id=>{if(typeof id!=='string'||!/^[01]:[0-9]:[0-9]$/.test(id))return false;const [r,c,t]=id.split(':').map(Number);return (d.heights[r][c]||0)>t;};
-    if(!d.backs.every(present)||!Object.entries(d.bays).every(([id,v])=>present(id)&&object(v)&&fronts.includes(v.front)&&Number.isInteger(v.shelves)&&v.shelves>=0&&v.shelves<=3)||
+    if(!d.backs.every(present)||!Object.entries(d.bays).every(([id,v])=>present(id)&&object(v)&&fronts.includes(v.front)&&Number.isInteger(v.shelves)&&v.shelves>=0&&v.shelves<=3&&(v.shelfOffset===undefined||[-32,0,32].includes(v.shelfOffset)))||
        !Object.entries(d.finishes).every(([id,f])=>id.length<=64&&isFinish(f))||Object.keys(d.finishes).length>4000||
        (d.seams!==undefined&&(!object(d.seams)||!Object.entries(d.seams).every(([k,v])=>['top','base','middle'].includes(k)&&Object.hasOwn(patterns,v)))))return false;
     const m=SetModel.build(d);
@@ -111,7 +113,7 @@
       renderInspector();
       draw();
     }else{
-      $('scope').value='panel';
+      finishScopeChosen=true;$('scope').value='panel';
       panelId=p.id;
       selectTab('finishes');
     }
@@ -192,6 +194,19 @@
   }
   for(const id of ['cols','tiers']){$(id).onchange=()=>resize(id,$(id).valueAsNumber);}
   all('[data-step]').forEach(b=>{const [id,inc]=b.dataset.step.split(':');b.onclick=()=>resize(id,$(id).valueAsNumber+Number(inc));});
+  // Preview a reversible frame change only when there are no bay fittings or finish overrides to lose.
+  function showExtension(row){
+    const h=row[0],eligible=run===0&&model.brace&&row.length===2&&row[1]===h&&(h===1||h===2)&&
+      !config.customSize&&config.thickness===18&&config.frameFinish==='birch'&&config.seam==='continuous'&&
+      !Object.keys(config.seams||{}).length&&!Object.keys(config.finishes).length&&!Object.keys(config.bays).length;
+    $('growStudy').hidden=!eligible;
+    if(!eligible)return;
+    $('reuseCount').textContent=h===1?'5 frame panels':'5 panels kept · 4 added';
+    $('reuseNote').textContent=h===1?'Preview a second tier using the same top, base and three uprights.':
+      'Raise the top and add three uprights and a shared shelf. The taller frame needs longer cables. Reuse is subject to a workshop trial.';
+    $('growTier').textContent=h===1?'Preview two tiers':'Return to one tier';
+  }
+  $('growTier').onclick=()=>{if(!$('growStudy').hidden)resize('tiers',config.heights[0][0]===1?2:1);};
   $('addRun').onclick=()=>{const col=config.heights[1-run].findIndex(Boolean);if(col<0)return;change(d=>{d.heights[run]=Array(col+1).fill(0);d.heights[run][col]=1;});};
   $('removeRun').onclick=()=>{if(change(d=>{d.heights[run]=[];}))setRun(1-run);};
   function chooseCell(id,edit=true){
@@ -299,7 +314,24 @@
   };
   $('braceInspect').onclick=()=>$('braceView').click();
   $('braceExample').onclick=()=>{chooseDesign(preset('c04'));library.autosave(config);};
-  $('front').onchange=()=>{for(const id of selection)opened.delete(id);bayChange({front:$('front').value});};
+  $('front').onchange=()=>{
+    const front=$('front').value;
+    for(const id of selection)opened.delete(id);
+    change(d=>{
+      for(const c of model.cells.filter(c=>selection.has(c.id))){
+        const bay=d.bays[c.id]={shelves:0,...d.bays[c.id],front};
+        // The cover replaces the one loose shelf when the user selects a drawer.
+        if(front==='drawer'&&c.adjustable)bay.shelves=0;
+        if(c.front==='drawer'&&front!=='drawer'&&c.runnerAxis===64&&!c.shelves)bay.shelves=1;
+      }
+    });
+  };
+  all('[data-offset]').forEach(b=>b.onclick=()=>{
+    if($('shelfLevel').hidden)return;
+    for(const c of movable())opened.add(c.id);
+    bayChange({shelfOffset:Number(b.dataset.offset)});
+    renderInspector();draw();
+  });
   $('shelves').onchange=()=>bayChange({shelves:Number($('shelves').value)});
   function movable(){return model.cells.filter(c=>selection.has(c.id)&&c.front!=='open');}
   $('operate').onclick=()=>{
@@ -377,14 +409,15 @@
   });}
   for(const [id,[name,colour]] of Object.entries(accents)){const b=el('button'),sample=el('span');b.type='button';b.dataset.finish=id;
     b.setAttribute('aria-label',name);sample.className='swatch '+id;sample.style.backgroundColor=colour;b.append(sample,el('span',name));b.onclick=()=>applyFinish(id);$('swatches').append(b);}
-  $('scope').onchange=()=>{renderInspector();draw();};$('panel').onchange=()=>{panelId=$('panel').value;renderer.inspect(panelId);renderInspector();draw();};
+  let finishScopeChosen=false;
+  $('scope').onchange=()=>{finishScopeChosen=true;renderInspector();draw();};$('panel').onchange=()=>{panelId=$('panel').value;renderer.inspect(panelId);renderInspector();draw();};
   function renderInspector(){
     const row=config.heights[run],w=rowWidth(row),h=maxHeight(row),cells=new Map(model.cells.map(c=>[c.id,c])),current=cells.get(active);
     all('[data-run]').forEach(b=>setPressed(b,+b.dataset.run===run));
     if(tab==='layout'){
       $('cols').value=w||1;$('tiers').value=h||1;$('gridControls').hidden=!w;$('addRun').hidden=!!w;$('removeRun').hidden=!w||!config.heights[1-run].some(Boolean);
       all('[data-step]').forEach(b=>{const [id,inc]=b.dataset.step.split(':');const n=+$(id).value+Number(inc);b.disabled=n<1||n>10;});
-      renderMap($('layoutMap'),cells);setPressed($('standard'),!config.customSize);setPressed($('custom'),config.customSize);
+      renderMap($('layoutMap'),cells);showExtension(row);setPressed($('standard'),!config.customSize);setPressed($('custom'),config.customSize);
       $('sizeHint').textContent=config.customSize?'Slide in 10 mm steps or enter an exact size. Dimensions apply to each bay before feet.':'Each bay uses 396 mm square uprights. The height includes the top and base.';
       for(const k of ['w','h','d']){
         const input=$('module'+k.toUpperCase()),slider=$(input.id+'Range'),value=model.moduleSize[k];
@@ -417,6 +450,14 @@
       if(current){
         showSetting($('front'),chosen.map(c=>c.front));
         showSetting($('shelves'),chosen.map(c=>c.shelves));
+        $('shelfLevel').hidden=!chosen.every(c=>c.adjustable);
+        if(!$('shelfLevel').hidden){
+          const offset=current.shelfOffset;
+          all('[data-offset]').forEach(b=>setPressed(b,chosen.every(c=>c.shelfOffset===Number(b.dataset.offset))));
+          $('shelfHint').textContent=chosen.every(c=>c.shelfOffset===offset)
+            ? mm(189+offset)+' clear below · '+mm(189-offset)+' above'
+            : 'Choose a common height for the selected shelves.';
+        }
         $('back').checked=chosen.every(c=>c.back);
         $('back').indeterminate=!$('back').checked&&chosen.some(c=>c.back);
         $('backLabel').textContent='Removable back'+($('back').indeterminate?' · Mixed':'');
@@ -431,12 +472,13 @@
         $('operate').hidden=!parts.length;$('operate').textContent=(parts.every(c=>opened.has(c.id))?'Close ':'Open ')+(many?'selected fronts':current.front==='drawer'?'drawer':'door');
         $('removeBay').hidden=many;$('removeBay').disabled=model.cells.length===1||current.tier+1!==row[current.col];}
     }else{
+      if(!finishScopeChosen)$('scope').value=model.panels.some(p=>group(p)==='front')?'front':'frame';
       const scope=$('scope').value;$('panelField').hidden=scope!=='panel';
       if(scope==='panel'){const select=$('panel');select.replaceChildren();const opts=document.createDocumentFragment();
         for(const p of model.panels)opts.append(option(partLabel(p),p.id));select.append(opts);select.value=panelId;}
       const target=model.panels.filter(p=>scope==='all'||(scope==='selection'?inSelection(p):scope==='panel'?p.id===panelId:group(p)===scope));
       $('scope').querySelector('[value="selection"]').textContent='Selected bays ('+selection.size+')';
-      $('finishHint').textContent=scope==='selection'?(target.length?'Applies to fronts, shelves and backs in the selection.':'No fronts, shelves or backs in this selection.'):'Colour laminate covers both broad faces. Cut edges show the plywood layers.';
+      $('finishHint').textContent=scope==='selection'?(target.length?'Applies to fronts, shelves and backs in the selection.':'No fronts, shelves or backs in this selection.'):'Our starting finishes are natural birch and vermilion. Colour laminate covers both broad faces. The plywood edges stay visible.';
       all('[data-finish]').forEach(b=>b.disabled=scope==='selection'&&!target.length);
       const colours=new Set(target.map(p=>p.finish));if(!colours.size&&scope!=='all'&&scope!=='panel')colours.add(config[scope+'Finish']);
       all('[data-finish]').forEach(b=>setPressed(b,colours.size===1&&colours.has(b.dataset.finish)));
@@ -467,11 +509,32 @@
   };
   const fs=$('fullscreen');fs.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{notify('Use your browser’s full-screen command to expand the studio.');}};
   document.addEventListener('fullscreenchange',()=>{setPressed(fs,!!document.fullscreenElement);fs.setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen');});
+  const illustrated={sideboard:'Two doors · 1,152 mm',drawer:'One drawer · 1,152 mm',bedside:'One door · 396 mm'};
+  function layoutPreview(id,s){
+    const preview=el('span');preview.className='layout-preview';preview.setAttribute('aria-hidden','true');
+    if(illustrated[id]){
+      const img=el('img');img.alt='';img.src='layouts/'+id+'.webp';preview.append(img);
+    }else{
+      const rows=s.heights, width=Math.max(...rows.map(rowWidth)),height=Math.max(...rows.map(maxHeight));
+      const wide=width*38,tall=height*41;
+      let lines='';
+      for(const [r,row] of rows.entries())row.forEach((h,i)=>{
+        for(let j=0;j<h;j++){
+          const fill=s.bays?.[[r,i,j].join(':')]?.front?'#bc5140':'#faf9f6';
+          lines+='<rect x="'+(i*38+(r?10:0))+'" y="'+(tall-41*(j+1)-(r?10:0))+'" width="38" height="41" fill="'+fill+'"/>';
+        }
+      });
+      if(s.brace)lines+='<path d="M0 0L'+wide+' '+tall+'M0 '+tall+'L'+wide+' 0" stroke="#8f463b" stroke-width="1.5"/>';
+      preview.innerHTML='<svg viewBox="-5 -15 '+(wide+20)+' '+(tall+20)+'" stroke="#9b8260" stroke-width="2.3">'+lines+'</svg>';
+    }
+    return preview;
+  }
   for(const [id,s] of Object.entries(starters)){
     const b=el('button');b.className=s.brace?'template cable':'template';b.dataset.preset=id;
     const qty=s.heights.flat().reduce((n,h)=>n+h,0);
-    b.append(el('strong',s.name),el('small',s.brace?s.heights[0].length+' × '+s.heights[0][0]+' · Cable X':qty+(qty===1?' bay':' bays')));
-    b.onclick=()=>{chooseDesign(preset(id));library.autosave(config);$('templateDialog').close();selectTab('layout');};$('templateList').append(b);
+    const desc=illustrated[id]||(id==='starter'?'Try adding a tier':s.brace?s.heights[0].length+' × '+s.heights[0][0]+' · Cable X':qty+(qty===1?' bay':' bays'));
+    b.append(layoutPreview(id,s),el('strong',s.name),el('small',desc));
+    b.onclick=()=>{finishScopeChosen=false;chooseDesign(preset(id));library.autosave(config);$('templateDialog').close();selectTab('layout');};$('templateList').append(b);
   }
   $('templates').onclick=()=>{all('.template').forEach(b=>b.classList.toggle('active',config.preset===b.dataset.preset));$('templateDialog').showModal();};
   $('closeTemplates').onclick=()=>$('templateDialog').close();

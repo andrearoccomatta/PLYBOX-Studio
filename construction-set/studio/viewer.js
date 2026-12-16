@@ -45,8 +45,8 @@
   function panelShape(panel,operations,cache) {
     const size=[panel.w,panel.d,panel.h], origin=[panel.x,panel.y,panel.z];
     const centre=size.map(v=>v/2), thin='xyz'.indexOf(panel.stockAxis),grain='xyz'.indexOf(panel.grain);
-    // A 3.8 mm socket centred 3 mm from the rear edge needs a smaller edge break.
-    const bevel=Math.min(operations?.some(op=>op.backStation) ? 0.6 : 1.25,panel.kind==='door'||panel.kind==='drawerFront'?.4:1.25,Math.min(...size)/6);
+    // R02 touch edge preview. Keep the nominal board dimensions for the joint layout.
+    const bevel=Math.min(.5,Math.min(...size)/6);
     const cuts=(operations||[]).map(op=>({...op,center:op.center.map((v,i)=>v-origin[i])}));
     const key=[...size,thin,grain,panel.finish,bevel,...cuts.map(o=>[o.kind,o.center,o.axis,o.sign,o.radius,o.depth,o.direction,o.through,o.exit,o.plainThrough].join(','))].join('|');
     if(cache.has(key))return cache.get(key);
@@ -134,9 +134,10 @@
     if (p.kind==='door' || p.kind==='drawerFront') origin[1]+=outward*80*amount;
     const open=cell && opened.has(p.cellId);
     if (open && p.kind.startsWith('drawer')) origin[1]+=outward*cell.d*.73;
-    const angle=open && p.kind==='door' ? -Math.PI/4 : 0;
-    // A left hinge, as seen from the accessible face of each depth run.
-    const pivot=angle && outward>0 ? [p.w,p.d,0] : [0,0,0];
+    // Handed as viewed from the accessible side of the run.
+    const rightHand=cell?.hingeSide==='right';
+    const angle=open && p.kind==='door' ? (rightHand?1:-1)*Math.PI/4 : 0;
+    const pivot=angle ? [(outward>0)!==rightHand?p.w:0,outward>0?p.d:0,0] : [0,0,0];
     const c=Math.cos(angle), s=Math.sin(angle);
     const local=corners([0,0,0],size);
     const points=local.map(v => {
@@ -215,8 +216,8 @@
     }
     for(const sx of [1,-1]){
       const sideX=sx===1?0:w;
-      const posts=model.panels.filter(p=>p.kind==='upright' && (sx===1?p.x===0:p.x+p.w===w));
-      // Each outside upright is drilled at both ends for reuse when a tier is added.
+      const posts=model.panels.filter(p=>p.kind==='upright' && (p.tier===0||p.tier===model.tiers-1) && (sx===1?p.x===0:p.x+p.w===w));
+      // Only the corner uprights are drilled at both ends for reuse when a tier is added.
       for(const p of posts)for(const dir of [1,-1]){
         const z=dir===1?p.z+50:p.z+p.h-50,x=sideX+sx*18,y=datum-rear*26;
         const spare=dir===1?p.tier>0:p.tier<model.tiers-1;
@@ -300,7 +301,7 @@
       const axis=part.axis??2;
       const scale=part.kind==='cylinder'?[0,1,2].map(i=>i===axis?part.length:part.radius*2):part.size;
       if(!scale)continue;
-      const shape=primitiveShape(part.kind,axis,part.segments||(part.radius>10?24:12),part.innerRadius?part.innerRadius/part.radius:0);
+      const shape=part.shape||primitiveShape(part.kind,axis,part.segments||(part.radius>10?24:12),part.innerRadius?part.innerRadius/part.radius:0);
       hardware.push({component:part.component,owner:p,shape,material:part.material,c,s,shift:pos,scale});
     }
     if(model.brace && !station){

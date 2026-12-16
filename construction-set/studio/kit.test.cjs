@@ -99,7 +99,7 @@ test('C04 hardware is quoted separately and stays out of sheet layout and drilli
   for(const [heights,span,spares] of [
     [[[1,1],[]],'756.7',0],
     [[[],[2,2]],'1,011',4],
-    [[[4,4,4,4],[]],'2,132.2',12]
+    [[[4,4,4,4],[]],'2,132.2',4]
   ]){
     const frame={heights,backs:[]};
     const base=make(frame),m=make({...frame,brace:'C04'});
@@ -113,7 +113,7 @@ test('C04 hardware is quoted separately and stays out of sheet layout and drilli
     const fittings=SetKit.hardwareCsv(m);
     assert.ok(fittings.includes(span+' mm nominal eye centres'));
     assert.equal(fittings.match(/separate workshop quote/g).length,6);
-    assert.equal(SetKit.partsCsv(m).match(/C04 blind insert holes/g).length,2+2*m.tiers);
+    assert.equal(SetKit.partsCsv(m).match(/C04 blind insert holes/g).length,2+2*Math.min(2,m.tiers));
     const stations=SetKit.stationsCsv(m).split('\r\n');
     assert.equal(stations.length,SetKit.stationsCsv(base).split('\r\n').length);
     assert.ok(stations.slice(1).every(r=>r.includes('C04 blind insert holes excluded')));
@@ -124,5 +124,52 @@ test('C04 is absent from schedules for unbraced and incompatible backed configur
   for(const m of [make({heights:[[1,1]],backs:[]}),make({heights:[[1,1]],backs:['0:0:0'],brace:'C04'})]){
     assert.ok(!SetKit.estimate(m).quoteBrace);
     for(const fn of [SetKit.partsCsv,SetKit.hardwareCsv,SetKit.stationsCsv])assert.doesNotMatch(fn(m),/C04/);
+  }
+});
+
+test('B01 rear bores and cap stations follow both run orientations and the shelf setting',()=>{
+  for(const run of [0,1]){
+    const id=run+':0:0';
+    const m=make({heights:run?[[],[1]]:[[1],[]],backs:[id],bays:{[id]:{front:'door',shelves:1,shelfOffset:32}},frontFinish:'ember'});
+    const quote=SetKit.estimate(m);
+    assert.equal(quote.total,867);
+    assert.equal(quote.b01Rate,8);
+    const rows=SetKit.stationsCsv(m).split('\r\n').slice(1).map(line=>line.split('","'));
+    const back=rows.filter(r=>r[2]==='Rear face'),caps=rows.filter(r=>r[5].includes('M5 blind insert centre'));
+    assert.deepEqual(back.map(r=>[+r[3],+r[4]]),[[49,15],[309,15],[49,379],[309,379]]);
+    assert.deepEqual(caps.map(r=>r[1]),back.map(r=>r[1]));
+    assert.deepEqual(caps.map(r=>[r[2],+r[3]]),[['Upper',68],['Upper',328],['Underside',68],['Underside',328]]);
+    assert.ok(caps.every(r=>+r[4]===(run?26:370)));
+    const pins=rows.filter(r=>r[5].includes('Sekura 2'));
+    assert.equal(pins.length,12);
+    assert.equal(pins.filter(r=>r[5].includes('Fit support')&&+r[4]===216).length,4);
+    assert.equal(pins.filter(r=>r[5].includes('Spare position')).length,8);
+    assert.equal(SetKit.hardware(m).find(f=>f.id==='shelfSupports').quantity,4);
+  }
+});
+
+test('R02 sideboards include one B01 allowance per back, plus the correct doors or drawer',()=>{
+  for(const drawer of [false,true]){
+    const m=make({heights:[[1,1,1],[]],backs:['0:0:0','0:1:0','0:2:0'],frontFinish:'ember',
+      bays:{'0:0:0':{front:'door',shelves:1},'0:1:0':{shelves:1},'0:2:0':drawer?{front:'drawer'}:{front:'door',shelves:1}}});
+    const hardware=SetKit.hardware(m),parts=SetKit.partsCsv(m);
+    assert.equal(m.panels.length,drawer?19:14);
+    assert.equal(SetKit.estimate(m).total,drawer?1531:1395);
+    assert.equal(hardware.find(f=>f.id==='backKits').quantity,3);
+    for(const id of ['backAngles','backReceivers','backScrews','capInserts','capScrews']){
+      const f=hardware.find(f=>f.id===id);
+      assert.equal(f.quantity,12);assert.equal(f.includedIn,'backKits');assert.equal(f.rate,0);
+    }
+    assert.equal(SetKit.stationsCsv(m).match(/Sekura 2/g).length,drawer?28:36);
+    assert.match(parts,/Hinges on the left/);
+    assert.match(parts,drawer?/D01 trial .*64 mm/:/Hinges on the right/);
+  }
+});
+
+test('legacy and custom backs stay separate from B01',()=>{
+  for(const m of [make(),make({customSize:true,moduleSize:{w:444,d:400,h:432},heights:[[1]],backs:['0:0:0']})]){
+    assert.ok(!SetKit.estimate(m).b01Rate);
+    assert.doesNotMatch(SetKit.hardwareCsv(m),/B01/);
+    assert.doesNotMatch(SetKit.stationsCsv(m),/B01/);
   }
 });

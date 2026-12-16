@@ -1,6 +1,8 @@
 /* The PLYBOX contact form handles delivery. This preview prepares the customer's message. */
-window.SetEnquiry = (() => {
+globalThis.SetEnquiry = (() => {
   'use strict';
+  // Quotation revision is independent of the portable-design format and CS2 ID.
+  const revision = 'R02';
   const contact = 'https://plybox.xyz/#contact';
   const limit = 16384; // Maximum message length on the first-party contact form.
   const gbp = new Intl.NumberFormat('en-GB', {style:'currency', currency:'GBP', maximumFractionDigits:0});
@@ -29,6 +31,21 @@ window.SetEnquiry = (() => {
     return 'CS2-' + (hash >>> 0).toString(16).padStart(8, '0').toUpperCase();
   }
 
+  function shelfLevels(cells) {
+    // Use the same bay addresses as Studio. Group identical positions so even
+    // a two-run, 200-bay order leaves room for the customer's note.
+    const groups = new Map();
+    for (const cell of cells) {
+      if (!cell.adjustable) continue;
+      const offset=cell.shelfOffset || 0;
+      const level=offset ? mm.format(Math.abs(offset))+' mm '+(offset>0?'above':'below')+' centre' : 'centred';
+      const label=(cell.run?'Rear':'Front')+' · '+level;
+      if (!groups.has(label)) groups.set(label,[]);
+      groups.get(label).push(String.fromCharCode(65+cell.col)+(cell.tier+1));
+    }
+    return Array.from(groups,([label,codes])=>label+' ('+codes.join(', ')+')').join(' / ');
+  }
+
   function designSummary(model, config, estimate) {
     const rows = model.panels;
     const finishCounts = new Map();
@@ -36,12 +53,24 @@ window.SetEnquiry = (() => {
     const counts = model.counts;
     const items = [
       [model.cells.length, 'bay'], [counts.doors, 'door'], [counts.drawers, 'drawer'],
-      [counts.drawerDecks, 'lift-off drawer cover'], [counts.shelves, 'adjustable shelf', 'adjustable shelves'],
+      [counts.drawerDecks, 'lift-off drawer cover'], [counts.shelves, 'shelf', 'shelves'],
       [counts.backs, 'removable back']
     ];
     const footCount = model.feet.length, brace=model.brace;
     const price=Number.isFinite(estimate?.total) ? gbp.format(estimate.total) + ' before delivery' : 'Workshop quote required';
+    const fittings=[];
+    if (model.b01?.length) {
+      const allowance=Number.isFinite(estimate?.total) && Number.isFinite(estimate.b01Rate)
+        ? 'Guide includes a provisional '+gbp.format(estimate.b01Rate)+' per back.'
+        : 'Confirm the fitting cost.';
+      fittings.push('B01 · '+model.b01.length+' rear angles. '+allowance);
+    }
+    if (model.cells.some(cell=>cell.front==='drawer' && cell.runnerAxis===64))
+      fittings.push('D01 · Check runner clearance and opening travel on a sample.');
+    if (brace) fittings.push('C04 · Verify cable lengths, wall clearance and stability.');
     return {
+      shelves:shelfLevels(model.cells),
+      fittings:fittings.join(' '),
       price: brace ? price + ' · excludes C04, please quote separately' : price,
       size: [model.size.w, model.size.h, brace?.installedDepth??model.size.d].map(n => mm.format(n)).join(' × ') + ' mm (W × H × D)' +
         (brace?' including '+brace.rearAllowance+' mm rear pads':''),
@@ -51,7 +80,7 @@ window.SetEnquiry = (() => {
       base: footCount ? mm.format(model.size.h - model.feetHeight) + ' mm cabinet on ' + footCount +
         ' rubber feet · ' + mm.format(model.feetHeight) + ' mm ground clearance' : 'Directly on the floor',
       finish: Array.from(finishCounts, ([key,n]) => (finishes[key] || key || 'Natural birch') + ' × ' + n).join(' · '),
-      stock: config.thickness + ' mm nominal frame · ' + rows.length + ' panels'
+      stock: (model.thickness ?? config.thickness) + ' mm nominal frame · ' + rows.length + ' panels'
     };
   }
 
@@ -59,7 +88,7 @@ window.SetEnquiry = (() => {
     if (document.getElementById('set-enquiry')) return;
     // Capture the exact configuration behind this estimate, independent of later edits.
     const design = JSON.parse(JSON.stringify(config));
-    const payload = JSON.stringify({product:'PLYBOX Construction Set',version:2,design});
+    const payload = JSON.stringify({product:'PLYBOX Construction Set',version:2,revision,design});
     const ref = designId(design);
     const fileName = 'PLYBOX-' + ref + '.json';
     const summary = designSummary(model, design, estimate);
@@ -77,7 +106,10 @@ window.SetEnquiry = (() => {
     header.append(heading,close);
 
     const detail = el('dl',undefined,'enquiry-summary');
-    const pairs = [['Design',title], ['Overall size',summary.size], ['Base',summary.base], ['Configuration',summary.items], ['Guide price',summary.price]];
+    const pairs = [['Design',title], ['Overall size',summary.size], ['Base',summary.base], ['Configuration',summary.items]];
+    if (summary.shelves) pairs.push(['Shelf levels',summary.shelves]);
+    if (summary.fittings) pairs.push(['Fittings',summary.fittings]);
+    pairs.push(['Guide price',summary.price]);
     for (const [label,value] of pairs) {
       const pair = el('div'); pair.append(el('dt',label),el('dd',value)); detail.append(pair);
     }
@@ -103,12 +135,14 @@ window.SetEnquiry = (() => {
     const objUrl = URL.createObjectURL(new Blob([payload],{type:'application/json'}));
     const download = el('a','Download design file'); download.href=objUrl; download.download=fileName;
     const fileHint = el('p','','enquiry-file-hint'); fileHint.hidden=true;
-    const footer = el('footer');footer.append(el('small',ref),download);
+    const footer = el('footer');footer.append(el('small',ref+' · '+revision),download);
     const initial = [
-      'PLYBOX Construction Set quote request', 'Design reference: '+ref, 'Design: '+title,
+      'PLYBOX Construction Set quote request · '+revision, 'Design reference: '+ref, 'Design: '+title,
       'Overall size: '+summary.size, 'Base: '+summary.base, 'Configuration: '+summary.items, 'Panels: '+summary.stock,
       'Panel finishes: '+summary.finish, 'Guide price: '+summary.price
     ];
+    if (summary.shelves) initial.push('Shelf levels · '+summary.shelves);
+    if (summary.fittings) initial.push(summary.fittings);
     let designCode = '';
 
     // A 10 × 10 grid can exceed the live form's message limit. Keep large designs in a portable file.
@@ -157,5 +191,5 @@ window.SetEnquiry = (() => {
       .catch(() => { designCode = ''; })
       .finally(() => { message(); prepare.disabled=false; });
   }
-  return {show};
+  return {show,designSummary};
 })();

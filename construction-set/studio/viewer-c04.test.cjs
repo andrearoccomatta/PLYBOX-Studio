@@ -12,7 +12,7 @@ vm.runInNewContext(source,{window,document:{currentScript:{src:'https://example.
 const {makeState,hitItem,selectedPart,software,projection}=window.SetViewer;
 
 test('C04 hardware follows both orientations, frame dimensions and the parts list',()=>{
-  for(const [heights,feet] of [[[[1],[]],false], [[[],[2,2]],true], [[[0,2,2,2,2],[]],true]]){
+  for(const [heights,feet] of [[[[1],[]],false], [[[],[2,2]],true], [[[0,2,2,2,2],[]],true], [[[4,4,4,4],[]],true]]){
     const model=build({heights,feet,brace:'C04'});
     const {brace,size,fittings}=model;
     const state=makeState(model,{},new Map());

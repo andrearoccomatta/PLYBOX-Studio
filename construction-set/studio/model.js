@@ -77,9 +77,9 @@
     const eyeSpan=Math.hypot(size.w-2*inset,size.h-feetHeight-2*inset);
     const brace={revision:'C04',run,eyeSpan,inset,rearAllowance,installedDepth:round(size.d+rearAllowance),
       cableDiameter:3,wireCentres:[5,9.5],plateInset:3,plateThickness:3};
-    // Four cap inserts and one at each end of both outer uprights per tier.
-    // Only eight are occupied. Plug the spare positions for reconfiguration.
-    Object.assign(fittings,{braceBrackets:4,braceCables:2,braceScrews:8,braceInserts:4+4*tiers,bracePads:4,bracePivots:4});
+    // Drill both ends of each corner upright. Move those uprights with the corners
+    // on extension, leaving any intervening uprights undrilled for the brace.
+    Object.assign(fittings,{braceBrackets:4,braceCables:2,braceScrews:8,braceInserts:4+4*Math.min(2,tiers),bracePads:4,bracePivots:4});
     return {brace,braceLimit};
   }
 
@@ -105,9 +105,11 @@
     if (firstCol===-1) warnings.push('Keep at least one bay in the design.');
     else if (!connected(heights)) warnings.push('Connect each bay to a neighbouring side or an aligned bay in the other depth run.');
     const columns=heights[0].length, tiers=Math.max(...heights.flat()), runs=heights.filter(r=>r.some(Boolean)).length;
+    const standardBay=thickness===18 && w===396 && h===432 && d===396;
+    const useB01=standardBay && tiers===1 && runs===1;
     const feetHeight=cfg.feet!==false && firstCol!==-1 ? rubberFoot.height : 0;
     const xAt=c=>round((c-firstCol)*pitchX), yAt=r=>round((r-firstRun)*d), zAt=k=>round(feetHeight+k*pitchZ);
-    const panels=[], cells=[], nodes=[], depthConnections=[], feet=[], shelfSupports=[], cutsBySpec=new Map();
+    const panels=[], cells=[], nodes=[], depthConnections=[], feet=[], shelfSupports=[], shelfBores=[], b01=[], cutsBySpec=new Map();
     const counts={cells:0,panels:0,structural:0,uprights:0,shortHorizontals:0,longHorizontals:0,squares:0,longs:0,backs:0,shelves:0,drawerDecks:0,doors:0,drawers:0};
     const fittings={bodies:0,inserts:0,blinds:0,through:0,depthSeams:0,backKits:0,seamKits:0,hinges:0,latches:0,runnerPairs:0,shelfSupports:0,rubberFeet:0,footInserts:0,footBolts:0};
     const frameFinish=finish(cfg.frameFinish,'birch'), backFinish=finish(cfg.backFinish,'birch'), frontFinish=finish(cfg.frontFinish,'birch');
@@ -205,35 +207,64 @@
         const front=['open','door','drawer'].includes(bay.front)?bay.front:'open';
         const requestedShelves=clamp(Math.trunc(getNumber(bay.shelves,0)),0,3);
         // The drawer and its cover keep their height when adjustable shelves are added.
-        const coverLevel=front==='drawer' ? round(Math.min(260,heightClear*.46)) : 0;
+        const coverLevel=front==='drawer' ? (standardBay ? (heightClear-thickness)/2 : round(Math.min(260,heightClear*.46))) : 0;
         const shelfZoneBottom=front==='drawer' ? coverLevel+thickness : 0;
         const minGap=20;
         const maxShelves=front==='drawer' ? clamp(Math.floor((heightClear-shelfZoneBottom-minGap)/(thickness+minGap)),0,3) : 3;
         const shelves=Math.min(requestedShelves,maxShelves);
         if (shelves<requestedShelves) shelvesLimited=true;
         const back=backs.has(id), x=round(xAt(col)+thickness), z=round(zAt(tier)+thickness);
-        const cell={id,run,col,tier,x,y,z,w:widthClear,h:heightClear,d,front,shelves,maxShelves,back,outward:run===0?-1:1};
+        const adjustable=standardBay && front!=='drawer' && shelves===1;
+        const shelfOffset=adjustable && [-32,32].includes(bay.shelfOffset) ? bay.shelfOffset : 0;
+        const cell={id,run,col,tier,x,y,z,w:widthClear,h:heightClear,d,front,shelves,maxShelves,back,outward:run===0?-1:1,
+          adjustable,shelfOffset};
         cells.push(cell);
         function addBayPanel(prefix,kind,name,dx,dy,dz,pw,pd,ph,grain,stock,colour,extra={}) {
           return panel(prefix+'-'+id,kind,name,[x+dx,run===0?y+dy:y+d-dy-pd,z+dz],[pw,pd,ph],
             grain,stock,colour,{run,col,tier,cellId:id,outward:cell.outward,...extra});
         }
-        // Sekura 2 (25100). Only the upright is bored. Stagger shared faces.
+        // Four supports per panel. The spare pin positions use the same upright
+        // datum, irrespective of the shelf height selected by the customer.
         function supportPanel(p) {
           const setback=Math.min(col%2?76:40,p.d/3);
-          for (const side of [0,1]) for (const [index,depth] of [setback,p.d-setback].entries()) {
-            const xSeat=round(x+side*widthClear), ySeat=round(p.y+depth);
-            shelfSupports.push({id:'K-'+p.id+'-'+side+'-'+index,panelId:'U-'+run+'-'+(col+side)+'-'+tier,shelfId:p.id,
-              face:side?'-x':'+x',x:xSeat,y:ySeat,z:p.z,
-              sidePosition:[xSeat,ySeat,round(p.z-5)],boreDiameter:5,boreDepth:8.5});
+          // Alternate adjacent columns to separate opposing Ø5 × 8.5 bores.
+          const stagger=(col-firstCol)%2*32;
+          const ys=standardBay ? [75+stagger,342-stagger].map(depth=>run===0?y+depth:y+d-depth)
+            : [p.y+setback,p.y+p.d-setback];
+          for (const side of [0,1]) for (const [index,depth] of ys.entries()) {
+            const xSeat=round(x+side*widthClear), ySeat=round(depth);
+            for (const offset of adjustable?[-32,0,32]:[0]) {
+              const zSeat=round(p.z-shelfOffset+offset), occupied=offset===shelfOffset;
+              const bore={id:'K-'+p.id+'-'+side+'-'+index+(adjustable?'-Z'+(zSeat-z-5):''),
+                panelId:'U-'+run+'-'+(col+side)+'-'+tier,shelfId:p.id,occupied,
+                face:side?'-x':'+x',x:xSeat,y:ySeat,z:zSeat,
+                sidePosition:[xSeat,ySeat,round(zSeat-5)],boreDiameter:5,boreDepth:8.5};
+              shelfBores.push(bore);
+              if (occupied) shelfSupports.push(bore);
+            }
           }
         }
         if (back) {
-          addBayPanel('B','back','Removable back',1,d-6,1,widthClear-2,6,heightClear-2,'z','y',backFinish,
-            {illustrative:true,openingWidth:widthClear,openingHeight:heightClear,note:'Provisional blank. Confirm stock, release catches and clearance.'});
+          const panel=addBayPanel('B','back','Removable back',1,d-6-(useB01?5:0),1,widthClear-2,6,heightClear-2,'z','y',backFinish,
+            {illustrative:true,openingWidth:widthClear,openingHeight:heightClear,
+              note:useB01?'B01 trial. Check the four face fixings, 5 mm inset and rear access.':'Provisional blank. Confirm stock, release catches and clearance.'});
+          if (useB01) {
+            panel.backSystem='B01';
+            for (const top of [false,true]) {
+              const cap=panels.find(p=>p.kind==='horizontal' && p.run===run && p.level===Number(top) &&
+                p.firstColumn<=col && p.lastColumn>=col);
+              for (const screwX of [x+50,x+widthClear-50]) {
+                b01.push({panelId:panel.id,capId:cap.id,cellId:id,top,
+                  x:screwX,y:run===0?y+d-26:y+26,z:top?z+heightClear:z});
+              }
+            }
+          }
           counts.backs++; fittings.backKits++;
         }
         if (front==='door') {
+          // Hinge the outer doors away from the centre, viewed from this run.
+          const rightmost=(row[col-cell.outward]??0)<=tier;
+          cell.hingeSide=standardBay && rightmost && row[col+cell.outward]>tier ? 'right' : 'left';
           addBayPanel('D','door','Inset door',3,5,3,widthClear-6,thickness,heightClear-6,'z','y',frontFinish);
           counts.doors++; fittings.hinges+=heightClear>800?3:2; fittings.latches++;
         }
@@ -243,6 +274,7 @@
           const runnerLength=Math.floor((d-thickness-5-(back?14:8))/50)*50;
           const wallH=round(Math.min(faceHeight-18,260));
           cell.runnerLength=runnerLength;
+          if (standardBay) cell.runnerAxis=64;
           // Accuride 3832TR: 300–700 mm in 50 mm steps. Drawer box no wider than slide.
           if(runnerLength>=300 && runnerLength<=700 && innerWidth<=runnerLength && wallH>=45.7)
             cell.runnerCode='DZ3832-'+String(runnerLength/10).padStart(4,'0')+'TR';
@@ -253,18 +285,19 @@
           addBayPanel('DI','drawerInnerFront','Drawer box front',13+wall,dy,drawerZ+floor,innerWidth-2*wall,wall,wallH,'x','y','birch');
           addBayPanel('DB','drawerBack','Drawer box back',13+wall,dy+runnerLength-wall,drawerZ+floor,innerWidth-2*wall,wall,wallH,'x','y','birch');
           addBayPanel('DU','drawerBase','Drawer bottom',13,dy,drawerZ,innerWidth,runnerLength,floor,'x','z','birch');
-          const coverDepth=d-5-(back?14:8);
-          const cover=addBayPanel('T','fixedShelf','Lift-off drawer cover',.5,5,coverLevel,widthClear-1,coverDepth,thickness,'x','z',frameFinish);
+          const coverDepth=d-5-(standardBay || back?14:8);
+          const sideGap=standardBay?1.5:.5;
+          const cover=addBayPanel('T','fixedShelf','Lift-off drawer cover',sideGap,5,coverLevel,widthClear-2*sideGap,coverDepth,thickness,'x','z',frameFinish);
           supportPanel(cover);
           counts.drawerDecks++;
           counts.drawers++; fittings.runnerPairs++;
         }
-        const inset=front==='door'?thickness+17:12;
-        const shelfDepth=d-inset-(back?14:8);
+        const inset=front==='door'?thickness+17:standardBay?5:12;
+        const shelfDepth=d-inset-(standardBay || back?14:8);
         for (let i=0;i<shelves;i++) {
           const gap=(heightClear-shelfZoneBottom-shelves*thickness)/(shelves+1);
           const shelf=addBayPanel('S'+(i+1),'shelf','Adjustable shelf',1.5,inset,
-            shelfZoneBottom+(i+1)*gap+i*thickness,widthClear-3,shelfDepth,thickness,'x','z',frameFinish);
+            shelfZoneBottom+(i+1)*gap+i*thickness+shelfOffset,widthClear-3,shelfDepth,thickness,'x','z',frameFinish);
           supportPanel(shelf); counts.shelves++;
         }
       }
@@ -279,6 +312,7 @@
     }
     fittings.depthSeams=depthConnections.length;
     fittings.shelfSupports=shelfSupports.length;
+    fittings.backAngles=b01.length;
     fittings.rubberFeet=fittings.footInserts=fittings.footBolts=feet.length;
     counts.cells=cells.length; counts.panels=panels.length;
     counts.structural=counts.uprights+counts.shortHorizontals+counts.longHorizontals;
@@ -286,8 +320,12 @@
     counts.longs=counts.longHorizontals;
     if (stockSplice) reviewNotes.push('Long runs divide over shared uprights to fit the 2420 mm usable sheet length.');
     if (fittings.seamKits) reviewNotes.push('Panel edges meet over the centre of each shared upright. Confirm the separate seam joint before manufacture.');
-    if (counts.backs) reviewNotes.push('The 6 mm removable back and its 1 mm perimeter clearance are provisional until a catch is tried in the finished stock.');
-    if (counts.drawers) reviewNotes.push('Drawer widths allow 13 mm per side. Confirm the runners, machining and opening clearance with the workshop.');
+    if (b01.length) reviewNotes.push('B01 trial. Check four angles per back, rear screw access, a 5 mm recess and 1 mm perimeter gaps. Test for rotation and rattle.');
+    else if (counts.backs) reviewNotes.push('The 6 mm removable back and its 1 mm perimeter clearance are provisional until a catch is tried in the finished stock.');
+    if (counts.drawers) reviewNotes.push(standardBay
+      ? 'D01 trial. Verify the runner centre 64 mm above the bay floor, 13 mm side gaps, release travel and screw positions on a sample.'
+      : 'Drawer widths allow 13 mm per side. Confirm the runners, machining and opening clearance with the workshop.');
+    if (standardBay && counts.doors) reviewNotes.push('Check the unsprung inset hinges, 3 mm gaps and magnetic catch with both centres 16 mm below the top panel.');
     if (shelfSupports.length) reviewNotes.push('Sekura 2 supports allow lift-off. Check bore depth, panel movement and drawer clearance on a sample before production.');
     if (shelvesLimited) reviewNotes.push('Adjustable shelves have been limited to allow at least 20 mm between panels in short openings.');
     if (feetHeight && thickness===12) reviewNotes.push('A 13 mm foot insert is too long for this 12 mm base. Select and sample-fit a matching shallow M6 fixing before drilling.');
@@ -298,10 +336,10 @@
     if (thickness!==18) reviewNotes.push('Check connector embedment in the selected core before machining.');
     const size=panels.reduce((v,p)=>({w:Math.max(v.w,round(p.x+p.w)),h:Math.max(v.h,round(p.z+p.h)),d:Math.max(v.d,round(p.y+p.d))}),{w:0,h:0,d:0});
     const {brace,braceLimit}=rearBracing(cfg,{size,runs,heights,cells,tiers,thickness,moduleSize,fittings,feetHeight,counts});
-    if(brace)reviewNotes.push('C04 cable X prototype. Quote separately. Verify fixings, cable lengths, wall clearance and stability on the assembled frame before manufacture.');
+    if(brace)reviewNotes.push('C04 cable X prototype. Quote separately. Move the marked corner uprights when extending. Verify fixings, cable lengths, wall clearance and stability on the assembled frame before manufacture.');
     else if(cfg.brace==='C04')reviewNotes.push('C04 is inactive. '+(braceLimit||'Remove every back panel to fit the cable X.'));
     return {heights,thickness,moduleSize,brace,braceLimit,blank:standard,pitchX,pitchZ,widthClear,heightClear,longLength:round(2*w-thickness),
-      columns,tiers,runs,panels,cells,nodes,depthConnections,feetHeight,feet,shelfSupports,cuts:[...cutsBySpec.values()],fittings,counts,size,warnings,reviewNotes};
+      columns,tiers,runs,panels,cells,nodes,depthConnections,feetHeight,feet,shelfSupports,shelfBores,b01,cuts:[...cutsBySpec.values()],fittings,counts,size,warnings,reviewNotes};
   }
   const api={build,maxColumns,maxTiers,nominalThicknesses,finishIds,limits};
   if (scope) scope.SetModel=api;

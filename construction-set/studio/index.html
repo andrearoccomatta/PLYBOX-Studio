@@ -5,12 +5,12 @@
   <meta name="theme-color" content="#faf9f6"><meta name="robots" content="noindex">
   <title>Construction Set Studio · PLYBOX</title>
   <link rel="icon" href="../../plybox-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="studio.css?v=c04"><link rel="stylesheet" href="kit.css?v=c04"><link rel="stylesheet" href="enquiry.css">
+  <link rel="stylesheet" href="studio.css?v=r02"><link rel="stylesheet" href="kit.css?v=r02"><link rel="stylesheet" href="enquiry.css">
   <script defer src="../vendor/three.min.js"></script>
   <script defer src="../../model.js"></script><script defer src="../../kit.js"></script><script defer src="../pricing.js"></script>
-  <script defer src="model.js?v=c04"></script><script defer src="../../fabrication.js"></script>
-  <script defer src="detail.js?v=plans3"></script><script defer src="viewer.js?v=c04r2"></script><script defer src="kit.js?v=c04r2"></script>
-  <script defer src="enquiry.js?v=c04"></script><script defer src="library.js"></script><script defer src="studio.js?v=c04"></script>
+  <script defer src="model.js?v=r02"></script><script defer src="../../fabrication.js"></script>
+  <script defer src="detail.js?v=r02"></script><script defer src="viewer.js?v=r02"></script><script defer src="kit.js?v=r02"></script>
+  <script defer src="enquiry.js?v=r02"></script><script defer src="library.js"></script><script defer src="studio.js?v=r02"></script>
   <script>
     if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && 'serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -66,6 +66,11 @@
             <div class="block"><h3>Grid</h3><div id="run-layout" class="seg"><button data-run="0">Front run</button><button data-run="1">Rear run</button></div>
               <div id="gridControls"><div class="two-fields"><div><label for="cols">Bays across</label><div class="step"><button data-step="cols:-1" aria-label="Fewer columns">−</button><input id="cols" type="number" min="1" max="10"><button data-step="cols:1" aria-label="More columns">+</button></div></div><div><label for="tiers">Tiers high</label><div class="step"><button data-step="tiers:-1" aria-label="Fewer tiers">−</button><input id="tiers" type="number" min="1" max="10"><button data-step="tiers:1" aria-label="More tiers">+</button></div></div></div>
               <div id="layoutMap" class="bay-map" aria-label="Edit grid bays"></div></div>
+              <div id="growStudy" hidden>
+                <strong id="reuseCount"></strong>
+                <p class="help" id="reuseNote" aria-live="polite"></p>
+                <button type="button" id="growTier"></button>
+              </div>
               <button id="addRun" hidden>Add a depth run</button><button id="removeRun" class="inline-link" hidden>Remove this run</button>
             </div>
             <div class="block brace-block">
@@ -100,6 +105,13 @@
               </div><p class="help" id="bayHint"></p></div>
             <div class="block" id="bayDetails"><h3>Bay fittings</h3><label class="sub-label" for="front">Front</label><select id="front" class="wide"><option value="open">Open</option><option value="door">Hinged door</option><option value="drawer">Drawer</option></select>
               <button id="operate" class="trial-button" type="button" hidden></button><label class="field-line" for="shelves"><strong id="shelvesLabel">Adjustable shelves</strong><select id="shelves"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+              <div id="shelfLevel" hidden>
+                <span class="sub-label" id="shelfLabel">Shelf position</span>
+                <div class="seg" role="group" aria-labelledby="shelfLabel">
+                  <button data-offset="-32">Lower</button><button data-offset="0">Centre</button><button data-offset="32">Higher</button>
+                </div>
+                <p class="help" id="shelfHint" aria-live="polite"></p>
+              </div>
               <p id="drawerDeckHint" class="help" hidden></p>
               <label class="field-line" for="back"><strong id="backLabel">Removable back</strong><input type="checkbox" class="switch" id="back"></label>
               <p class="help" id="backNote" hidden>Adding a back removes the full cable X. Undo restores it.</p>
@@ -114,6 +126,6 @@
       </aside>
     </main>
   </div>
-  <dialog id="templateDialog" class="templates-dialog"><header><h2>Starting layouts</h2><button id="closeTemplates" class="icon-btn" aria-label="Close templates">×</button></header><div id="templateList"></div></dialog>
+  <dialog id="templateDialog" class="templates-dialog" aria-labelledby="layoutTitle"><header><h2 id="layoutTitle">Starting layouts</h2><button id="closeTemplates" class="icon-btn" aria-label="Close templates">×</button></header><div id="templateList"></div></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body></html>

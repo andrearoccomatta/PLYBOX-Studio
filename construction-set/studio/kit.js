@@ -12,13 +12,28 @@ globalThis.SetKit = (() => {
   const fittingList=[
     ['bodies','Frame connector body',3.5],['blinds','Single-sided insert',1.2],['through','Shared insert',1.8],
     ['seamKits','Panel seam fitting set',6],['depthSeams','Frame depth splice set',9],
-    ['backKits','Back locating and release set',8],['hinges','Inset door hinge and plate',10],
-    ['latches','Door push latch and catch',7],['runnerPairs','Pair of drawer runners',34],
+    ['backKits','Back locating and release set · trial',8],['hinges','Unsprung inset hinge and mounting plate · trial',10],
+    ['latches','Magnetic push latch and matching strike',7],['runnerPairs','Pair of drawer runners',34],
     ['shelfSupports','Sekura 2 shelf support (25100)',0.45],
     ['rubberFeet','Rubber foot · Ø38 × 20 mm',2],['footInserts','M6 timber insert for foot',0.8],
     ['footBolts','M6 button-head foot bolt',0.4]
   ];
   const braceReview='C04 blind insert holes are excluded. Confirm the insert, tooling and clearances on a sample before drilling.';
+  const hasB01=model=>Boolean(model.b01?.length);
+  const hasD01=model=>model.cells.some(c=>c.front==='drawer'&&c.runnerAxis===64);
+  const backRate=fittingList.find(([id])=>id==='backKits')[2];
+  const backQuote='The guide includes a provisional '+amount(backRate)+' per B01 back for all four angles and their fixings. The workshop will confirm the cost.';
+  const edgeNote='Sand and seal exposed ply. Trial a 0.5 mm chamfer at 45° on touch edges. Keep joint seats square.';
+  const stockNote='Measure the corners and centre of the finished stock. Check flatness and balance both laminate faces. Mark the batch, part ID, front edge, grain and machining face.';
+  const backNote='B01 trial · Recess the rear face 5 mm. Use four Ø5 mm through holes in the broad face, 49 mm from each side and 15 mm from the top or bottom. Check removal from the rear.';
+  const drawerNote='D01 trial · Set the runner axis 64 mm above the inside base. Check the screw pattern, connector access and loaded travel on a sample.';
+  const stationScope=model=>[
+    'Trial positions only. Verify tooling on actual stock before drilling.',
+    model.fittings.hinges&&'Hinge plate, latch and strike pilots excluded.',
+    model.fittings.runnerPairs&&'Runner screw positions excluded.',
+    hasB01(model)&&'B01 insert centres only. Confirm the M5 pilot with the insert supplier.',
+    model.brace&&'C04 blind insert holes excluded pending workshop trial.'
+  ].filter(Boolean).join(' ');
   const braceQuote='The workshop will quote the C04 prototype and its machining separately.';
   const braceSpan=model=>mm(Math.round(model.brace.eyeSpan*10)/10)+' mm';
   const overallDepth=model=>model.brace?.installedDepth??model.size.d;
@@ -36,13 +51,27 @@ globalThis.SetKit = (() => {
       ['bracePads',mm(model.brace.rearAllowance)+' mm rear stop with replaceable soft cap']
     ].map(([id,name])=>({id,name:'C04 · '+name,rate:null,quantity:model.fittings[id]}));
   }
-  const reviewNote=p=>p.kind==='back'?'Provisional back blank. Confirm catch fit and removal clearance.':
+  const reviewNote=p=>p.backSystem==='B01'?backNote:
+    p.kind==='back'?'Provisional back blank. Confirm edge strength, catch fit and removal clearance.':
     p.kind.startsWith('drawer')?'Confirm runner specification, drawer clearance and joinery.':
     p.kind==='door'?'Confirm finished door clearance, hinge bore and latch positions.':
     p.kind==='fixedShelf'?'Lift-off cover. Check movement and drawer clearance.':
     p.kind==='shelf'?'Check shelf fit on four flat supports.':'Confirm measured stock, joint locations and machining.';
   function hardware(model){
     const rows=fittingList.map(([id,name,rate])=>({id,name,rate,quantity:model.fittings[id]||0})).filter(x=>x.quantity);
+    if(hasB01(model)){
+      // The existing allowance is per completed back. Its five component rows are a
+      // picking list, with no independent rates. B01 applies to the whole eligible run.
+      const kit=rows.find(r=>r.id==='backKits');
+      kit.name='B01 · Back kit including the five items below';
+      rows.splice(rows.indexOf(kit)+1,0,...[
+        ['backAngles','Steel angle · 24 W × 24 H × 26 D mm, 2 mm thick, inside R2'],
+        ['backReceivers','Captive M4 receiver'],
+        ['backScrews','M4 × 12 mm low-profile screw'],
+        ['capInserts','M5 blind insert for horizontal panel'],
+        ['capScrews','M5 × 10 mm angle screw']
+      ].map(([id,name])=>({id,name:'B01 · '+name,quantity:model.b01.length,includedIn:'backKits',rate:0})));
+    }
     if(model.brace)rows.push(...braceHardware(model));
     const runner=rows.find(r=>r.id==='runnerPairs');
     if(!runner)return rows;
@@ -60,6 +89,7 @@ globalThis.SetKit = (() => {
     link.href='https://hs-europe.accuride.com/hubfs/InstallationGuides/3832TR.pdf';
     link.target='_blank';link.rel='noopener';
     box.append(link,para('Each pair includes both fixed rails and moving slides. The reference runner is 45.7 mm high and 12.7 mm thick. The design allows 13 mm per side. Verify the inset front, release travel and screw positions on a sample.'));
+    if(hasD01(model))box.append(note(drawerNote));
     for(const item of hardware(model).filter(r=>r.id==='runnerPairs'))box.append(el('strong',item.quantity+' × '+item.name));
     const review=model.cells.filter(c=>c.front==='drawer'&&!c.runnerCode);
     if(review.length)box.append(note('Check drawer width, side height or available length in '+review.map(c=>c.id).join(', ')+'. The reference slide is not specified for these bays.'));
@@ -91,6 +121,7 @@ globalThis.SetKit = (() => {
     const fittings=hardware(model).filter(f=>f.rate!==null).reduce((s,f)=>s+f.quantity*f.rate,0);
     const result={total:oversize||!model.panels.length?null:Math.ceil(material+fabrication+fittings),currency:'GBP',beforeDelivery:true,oversize};
     if(model.brace)result.quoteBrace=true;
+    if(hasB01(model))result.b01Rate=backRate;
     cachedPrices.set(model,result);
     return result;
   }
@@ -116,24 +147,37 @@ globalThis.SetKit = (() => {
   const dim=model=>[model.size.w,model.size.h,overallDepth(model)].map(mm).join(' × ')+' mm';
   function csv(header,rows){
     const escape=v=>'"'+String(v).replaceAll('"','""')+'"';
-    return '\uFEFF'+[header,...rows].map(row=>row.map(escape).join(',')).join('\r\n');
+    return '\uFEFF'+[header,...rows].map((row,i)=>[...row,i?'R02':'Revision'].map(escape).join(',')).join('\r\n');
   }
   function partsCsv(model){
+    const caps=new Set((model.b01||[]).map(site=>site.capId));
+    const byCell=new Map(model.cells.map(c=>[c.id,c]));
     const review=p=>{
       const outer=model.brace&&(p.kind==='horizontal'&&(p.level===0||p.level===model.tiers)||
-        p.kind==='upright'&&(p.x===0||p.x+p.w===model.size.w));
-      return reviewNote(p)+(outer?' '+braceReview:'');
+        p.kind==='upright'&&(p.x===0||p.x+p.w===model.size.w)&&(p.tier===0||p.tier===model.tiers-1));
+      const cell=byCell.get(p.cellId);
+      return [
+        reviewNote(p),
+        outer&&braceReview,
+        caps.has(p.id)&&'B01 trial · M5 insert centres 26 mm from rear. Confirm pilot size and depth.',
+        p.kind==='door'&&cell?.hingeSide&&'Hinges on the '+cell.hingeSide+' when facing the door.',
+        p.kind==='drawerSide'&&cell?.runnerAxis===64&&drawerNote,
+        (p.kind==='shelf'||p.kind==='fixedShelf')&&'Underside '+mm(p.z-cell.z)+' mm above the bay floor.'
+      ].filter(Boolean).join(' ');
     };
-    return csv(['Part ID','Part','Run','Bay','Length along grain (mm)','Width (mm)','Stock (mm)','Finish on both faces','Workshop review'],
-      model.panels.map(p=>[p.id,p.name,p.run===0?'Front':'Rear',p.cellId||'',p.length,p.width,p.thickness,finishName(p.finish),review(p)]));
+    return csv(['Part ID','Part','Run','Bay','Length along grain (mm)','Width (mm)','Stock (mm)','Finish on both faces','Workshop review','Edges','Stock check'],
+      model.panels.map(p=>[p.id,p.name,p.run===0?'Front':'Rear',p.cellId||'',p.length,p.width,p.thickness,finishName(p.finish),review(p),edgeNote,stockNote]));
   }
   function hardwareCsv(model){
+    const pricing=model.brace||hasB01(model);
+    const basis=f=>f.includedIn?'Included in B01 kit':f.id==='backKits'&&hasB01(model)?'Provisional '+amount(backRate)+' per back':
+      f.rate===null?'Prototype · separate workshop quote':'Guide allowance';
     const rows=hardware(model).map(f=>[f.name,f.quantity,
-      ...(model.brace?[f.rate===null?'Prototype · separate workshop quote':'Guide allowance']:[])]);
-    return csv(['Fitting','Quantity',...(model.brace?['Pricing']:[])],rows);
+      ...(pricing?[basis(f)]:[])]);
+    return csv(['Fitting','Quantity',...(pricing?['Pricing']:[])],rows);
   }
   const stationHead=['Panel','Station','Face','U (mm)','V (mm)','Detail'];
-  const stationDatum=p=>p.kind==='door'?'U from left (+X) viewed from the front run, V from bottom (+Z)':p.kind==='back'?'U from left (+X), V from bottom (+Z), centred on 6 mm edge':p.kind==='upright'?'U from front-run edge (+Y), V from panel bottom (+Z)':'U from left end (+X), V from front-run edge (+Y)';
+  const stationDatum=p=>p.kind==='door'||p.backSystem==='B01'?'U from left (+X) viewed from the front run, V from bottom (+Z)':p.kind==='back'?'U from left (+X), V from bottom (+Z), centred on 6 mm edge':p.kind==='upright'?'U from front-run edge (+Y), V from panel bottom (+Z)':'U from left end (+X), V from front-run edge (+Y)';
   // Horizontals use X/Y from the left/front-run edge. Uprights use Y/Z from the front-run edge/bottom.
   function stationsByPanel(model){
     const panels=new Map(model.panels.map(p=>[p.id,p])), result=new Map();
@@ -151,9 +195,17 @@ globalThis.SetKit = (() => {
       put(p.id,{id:s.nodeId,face:s.side==='+z'?'Upper':'Underside',u:distance(x-p.x),v:distance(y-p.y),diameter:8,label:'Frame insert axis · '+(model.thickness<18?'confirm thin stock fitting':s.kind==='through'?'Ø8 through (trial)':'Ø8 × 16.5 mm (trial)')});
       put(upright.id,{id:s.nodeId,face:s.serviceFace==='+x'?'Right (+X)':'Left (−X)',u:distance(y-upright.y),v:distance(z-upright.z),label:'Connector pocket mouth at panel end · trial position'});
     }
-    for(const {id,cut,receiver} of SetDetail.backStations(model)){
+    for(const {id,system,top,cut,receiver} of SetDetail.backStations(model)){
       const back=panels.get(cut.panelId),cap=panels.get(receiver.panelId);
       const [x,y,z]=cut.center,upper=cut.sign===1;
+      if(system==='B01'){
+        const [cx,cy]=receiver.center,diameter=2*cut.radius;
+        put(back.id,{id,face:'Rear face',u:distance(x-back.x),v:distance(z-back.z),diameter,
+          label:'B01 · Ø'+mm(diameter)+' mm through for M4 (trial)'});
+        put(cap.id,{id,face:top?'Underside':'Upper',u:distance(cx-cap.x),v:distance(cy-cap.y),
+          label:'B01 · M5 blind insert centre (trial) · verify pilot size and depth'});
+        continue;
+      }
       put(back.id,{id,face:upper?'Top edge':'Bottom edge',u:distance(x-back.x),v:distance(z-back.z),
         label:(upper?'Release slot, 6.4 mm wide, rounded end':'Locating bore, Ø3.6 mm')+', '+cut.depth+' mm deep (trial)'});
       put(cap.id,{id,face:upper?'Underside':'Upper',u:distance(x-cap.x),v:distance(y-cap.y),
@@ -163,10 +215,12 @@ globalThis.SetKit = (() => {
       const p=panels.get(f.panelId);
       put(p.id,{id:f.id,face:'Underside',u:distance(f.x-p.x),v:distance(f.y-p.y),label:'Rubber foot insert centre · '+(model.thickness>=18?'Ø9 × 14 mm (trial)':'select shallow insert')});
     }
-    for(const s of model.shelfSupports){
+    for(const s of model.shelfBores||model.shelfSupports){
       const p=panels.get(s.panelId);
       const [,y,z]=s.sidePosition;
-      put(p.id,{id:s.id,face:s.face==='+x'?'Right (+X)':'Left (−X)',u:distance(y-p.y),v:distance(z-p.z),label:'Sekura 2 support, '+String.fromCharCode(216)+s.boreDiameter+' mm x '+s.boreDepth+' mm (trial)'});
+      put(p.id,{id:s.id,face:s.face==='+x'?'Right (+X)':'Left (−X)',u:distance(y-p.y),v:distance(z-p.z),
+        diameter:s.boreDiameter,spare:s.occupied===false,
+        label:'Sekura 2 · '+(s.occupied===false?'Spare position':'Fit support')+' · Ø'+s.boreDiameter+' × '+s.boreDepth+' mm (trial)'});
     }
     if(model.fittings.hinges){
       let num=0;
@@ -186,8 +240,8 @@ globalThis.SetKit = (() => {
   }
   function stationsCsv(model,stations=stationsByPanel(model)){
     const datum=new Map(model.panels.map(p=>[p.id,stationDatum(p)]));
-    const scope=model.brace?['C04 blind insert holes excluded pending workshop trial']:[];
-    return csv([...stationHead,'Datum',...(model.brace?['Scope']:[])],stationRows(stations).map(row=>[...row,datum.get(row[0]),...scope]));
+    const scope=stationScope(model);
+    return csv([...stationHead,'Datum','Scope'],stationRows(stations).map(row=>[...row,datum.get(row[0]),scope]));
   }
   function download(text,mime,name){
     const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime}));
@@ -295,7 +349,7 @@ globalThis.SetKit = (() => {
         return;
       }
       const radius=Math.max(4,(pt.diameter||0)*sc/2);
-      const dot=svgNode('circle',{cx:x,cy:y,r:radius,fill:sel?accent:graphite,stroke:'white','stroke-width':1,'data-item':i});
+      const dot=svgNode('circle',{cx:x,cy:y,r:radius,fill:sel?accent:pt.spare?'white':graphite,stroke:pt.spare?graphite:'white','stroke-width':1,'data-item':i});
       dot.append(svgNode('title',{},pt.id+' · '+pt.face+' · '+mm(pt.u)+' / '+mm(pt.v)+' mm'));
       svg.append(dot);
       if(sel)svg.append(svgNode('circle',{cx:x,cy:y,r:radius+5,stroke:accent,'stroke-width':2,fill:'none','pointer-events':'none'}));
@@ -457,6 +511,15 @@ globalThis.SetKit = (() => {
       const fill=options.active?(options.active(p)?'#b85c4b':'#dbd9d0'):colour(p.finish);
       svg.append(rec(left+u*scale,bottom-(v+ph)*scale,Math.max(.3,pw*scale),Math.max(.3,ph*scale),fill,{stroke:'#665e52','stroke-width':.65}));
     }
+    if(!side&&!plan&&hasB01(model)&&view===backView(model)){
+      const visible=new Set(items.map(p=>p.id));
+      for(const station of SetDetail.backStations(model)){
+        if(station.system!=='B01'||!visible.has(station.cut.panelId))continue;
+        const [x,,z]=station.cut.center;
+        svg.append(svgNode('circle',{cx:left+(rear?realW-x:x)*scale,cy:bottom-z*scale,r:Math.max(.9,4.9*scale),
+          fill:graphite,stroke:'#fff','stroke-width':.35}));
+      }
+    }
     if(cable&&!behind)svg.append(cable);
     if(brace&&(side||plan)){
       const y=brace.run===0?model.size.d:0,pad=brace.rearAllowance;
@@ -475,16 +538,18 @@ globalThis.SetKit = (() => {
     return svg;
   }
   function figure(title,diagram){const f=el('figure');f.append(el('figcaption',title),diagram);return f;}
-  const viewsFor=model=>model.brace||model.cells.some(c=>c.run===1)?['Front','Side','Plan','Rear']:['Front','Side','Plan'];
+  const viewsFor=model=>model.brace||hasB01(model)||model.cells.some(c=>c.run===1)?['Front','Side','Plan','Rear']:['Front','Side','Plan'];
   const braceView=model=>model.brace.run===1?'Front':'Rear';
-  const viewTitle=(model,v)=>model.brace&&braceView(model)===v?v+' · C04 cable X · prototype':v;
+  const backView=model=>model.cells[0].run===1?'Front':'Rear';
+  const viewTitle=(model,v)=>model.brace&&braceView(model)===v?v+' · C04 cable X · prototype':
+    hasB01(model)&&backView(model)===v?v+' · B01 removable backs · trial':v;
   function drawings(model){
     const container=el('div',undefined,'sk-drawings');
     for(const v of viewsFor(model))container.append(figure(viewTitle(model,v),project(model,v)));return container;
   }
   function exportDrawings(model){
     const views=viewsFor(model),height=Math.ceil(views.length/2)*218;
-    const svg=drawing(780,height+(model.brace?42:0),'PLYBOX construction set dimensioned drawings · '+dim(model));
+    const svg=drawing(780,height+(model.brace||hasB01(model)?42:0),'PLYBOX R02 construction set dimensioned drawings · '+dim(model));
     views.forEach((view,i)=>{
       const box=project(model,view),x=(i%2)*390,y=Math.floor(i/2)*218;
       svg.append(label(x+195,y+15,viewTitle(model,view),{'font-weight':650,'font-size':14}));
@@ -492,16 +557,19 @@ globalThis.SetKit = (() => {
     });
     if(model.brace)svg.append(label(390,height+13,braceDepth(model)),
       label(390,height+32,'C04 prototype · '+braceSpan(model)+' nominal eye centres · Verify on the squared sample before ordering.',{fill:accent}));
+    if(hasB01(model))svg.append(label(390,height+13,'B01 · 6 mm back recessed 5 mm · 1 mm gap around all edges'),
+      label(390,height+32,'Four M4 screws through each rear face. Allow access for removal. Confirm fixings on a sample.',{fill:accent}));
     download(new XMLSerializer().serializeToString(svg),'image/svg+xml','PLYBOX-construction-set-drawings.svg');
   }
 
   const joints={
     brace:['C04 cable X · prototype','Four identical steel corners carry two adjustable 3 mm cables across the open back. Each plate sits 3 mm inside the rear edge. Short collars on one diagonal and tall collars on the other separate the wires by 1.5 mm at the crossing. A screw in each folded return leaves the outside faces clear. The frame connectors stay in place.'],
-    blind:['Frame corner','The end of an upright meets the broad face of a horizontal panel. Confirm the connector pockets, insert and tool access on the chosen stock.'],
+    blind:['Frame corner','The upright meets a horizontal panel. Trial a Cabineo 8 M6 body and matching insert in 18 mm finished stock. Check the remaining ply beneath a blind bore and test tool access.'],
     through:['Stacked uprights','An upright on each side of a shared horizontal meets the same centreline. Trial the two-sided station before specifying the machining.'],
     seam:['Panel seam','Two horizontal blanks meet above the upright. Confirm the bearing and seam fitting on a physical sample.'],
-    back:['Removable back','Each back serves one opening. Seat the lower pins in the base. Retract the upper catches, tilt the back into place and release into the underside sockets. Trial fit before production.'],
-    door:['Inset door','Check the inset hinge and push latch against the door thickness, reveals and shelf positions.'],
+    back:['Pin-mounted back · trial','Each back serves one opening. Test the edge bores and release slots on offcuts before machining a thin back. Check the sockets and removal clearance on a sample.'],
+    b01:['B01 removable back · trial','Four small steel angles hold the panel inside the frame. A 5 mm recess keeps the low-profile screw heads inside the rear edge. Undo the four M4 screws from behind to remove the back. Leave the angles in place.'],
+    door:['Inset door','Trial unsprung hinges and a matching magnetic push latch. The standard door sits 5 mm back with a 3 mm gap around it. Check the catch, hinge swing and shelf removal on a sample.'],
     drawer:['Drawer and lift-off cover','A stationary panel closes the top of the drawer. Lift it off the Sekura 2 supports to access the drawer. The outer rail stays on the upright while the inner rail travels with the drawer. Check travel and clearance with the selected fittings.'],
     foot:['Rubber foot','The Ø38 × 20 mm rubber foot follows the Furniture Studio’s Adam Hall 4909 detail. An M6 bolt secures it to an insert in the underside of the base. Select the insert and bolt lengths for the measured board thickness.'],
     depth:['Depth splice','The rear run meets the front run along a pair of upright edges. Check the proposed splice and lateral stability with panels removed.']
@@ -529,12 +597,13 @@ globalThis.SetKit = (() => {
   }
   function jointView(root,model,config){
     const f=model.fittings,available=['blind'];
-    for(const [test,id] of [[f.through,'through'],[f.seamKits,'seam'],[f.backKits,'back'],[f.hinges,'door'],[f.runnerPairs,'drawer'],[f.rubberFeet,'foot'],[f.depthSeams,'depth']])if(test)available.push(id);
+    for(const [test,id] of [[f.through,'through'],[f.seamKits,'seam'],[f.backKits,hasB01(model)?'b01':'back'],[f.hinges,'door'],[f.runnerPairs,'drawer'],[f.rubberFeet,'foot'],[f.depthSeams,'depth']])if(test)available.push(id);
     const grid=el("div",undefined,"sk-gallery");
     const plates={
       foot:['rubber-foot','Exploded foot and assembled section through the M6 fixing'],
       blind:['frame-corner','Captive screw seated in the blind insert'],
-      back:['removable-back','Upper release and lower locating pin'],
+      ...(f.backKits&&!hasB01(model)?{back:['removable-back','Upper release and lower locating pin']}:
+        {b01:['b01','Exploded B01 back angle with a rear face fixing and a screw into the horizontal panel']}),
       door:['inset-door','Inside the open door and hinge cup section'],
       drawer:['drawer-cover','Partially withdrawn drawer, exposed runner and Sekura 2 support'],
       brace:['c04','Folded steel bracket with cable eye and a soft wall stop at the lower corner']
@@ -568,6 +637,7 @@ globalThis.SetKit = (() => {
         holder.append(note(id==='door'?'The 13 mm cup bore shown requires a different hinge for a 12 mm door.':'The 13 mm insert shown is too long for a 12 mm base. Sample-fit a shallow fixing.'));
       }
       if(id==='drawer')holder.append(runnerInfo(model));
+      if(id==='b01')holder.append(note(hasB01(model)?backNote:'Reference for standard, single-tier cabinets with a removable back.'));
       if(id==='brace')holder.append(model.brace?braceSummary(model):note('Reference only. This design does not include a cable X.'));
       if(id==='blind'||id==='through'){
         const link=el('a','Open 3D connector study ↗');link.href='../joint-study.html';
@@ -583,11 +653,12 @@ globalThis.SetKit = (() => {
       dialog.showModal();
     }
     const cards=[...Object.keys(plates),...available.filter(id=>!plates[id])];
-    if(model.brace)cards.sort((a,b)=>Number(b==='brace')-Number(a==='brace'));
+    const featured=model.brace?'brace':hasB01(model)?'b01':null;
+    if(featured)cards.sort((a,b)=>Number(b===featured)-Number(a===featured));
     for(const id of cards){
       const card=btn('',()=>enlarge(id,card),'sk-plate');
       card.setAttribute('aria-haspopup','dialog');
-      const caption=el('span',joints[id][0]+(id==='brace'&&!model.brace?' · reference':''));
+      const caption=el('span',joints[id][0]+(available.includes(id)||id===featured?'':' · reference'));
       caption.append(el('b','↗'));
       card.append(graphic(id),caption);
       grid.append(card);
@@ -599,10 +670,9 @@ globalThis.SetKit = (() => {
       const info=braceSummary(model),inspect=btn('Inspect the C04 corner ↗',()=>enlarge('brace',inspect));
       inspect.setAttribute('aria-haspopup','dialog');info.append(inspect);root.append(info);
     }
-    root.append(el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity ])),...(f.runnerPairs?[runnerInfo(model)]:[]),actions,el('h3','Joint details'),note('Reference details for 18 mm ply. Select a drawing to enlarge it. The schedule above lists the fittings in your design.'),grid);
+    root.append(el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity ])),...(hasB01(model)?[note(backQuote)]:[]),...(f.runnerPairs?[runnerInfo(model)]:[]),actions,el('h3','Joint details'),note('Reference details for 18 mm ply. Select a drawing to enlarge it. The schedule above lists the fittings in your design.'),grid);
   }
   function drillingView(root,model){
-    if(model.brace)root.append(note(braceReview));
     const allStations=stationsByPanel(model);
     const panels=model.panels.filter(p=>allStations.has(p.id));
     if(!panels.length){root.append(note('No joint stations in this design.'));return;}
@@ -615,7 +685,7 @@ globalThis.SetKit = (() => {
       const p=panels.find(p=>p.id===selector.value);
       const points=allStations.get(p.id).filter(pt=>!face.value||pt.face===face.value||pt.v===null).sort((a,b)=>Number(a.v===null)-Number(b.v===null));
       const rows=points.map(s=>[s.id,s.face,mm(s.u),s.v===null?'—':mm(s.v),s.label]);
-      holder.replaceChildren(note(stationDatum(p)+' · Same orientation for both faces.'+(points.some(pt=>pt.v===null)?' Dashed lines mark upright centres.':'')));
+      holder.replaceChildren(note(stationDatum(p)+' · Same orientation for both faces.'+(points.some(pt=>pt.v===null)?' Dashed lines mark upright centres.':'')+(points.some(pt=>pt.spare)?' Hollow circles mark spare shelf positions.':'')));
       inspector(holder,points.map(s=>s.id+' · '+s.face+' · '+mm(s.u)+' / '+(s.v===null?'—':mm(s.v))),i=>drillDrawing(p,points,i),i=>{
         const s=points[i];return s.face+'   ·   U '+mm(s.u)+(s.v===null?'':'   ·   V '+mm(s.v))+' mm   ·   '+s.label+(model.brace?' · C04 holes excluded':'');
       },'PLYBOX-'+p.id.replaceAll(':','-'),stationHead.slice(1),rows,Math.max(0,points.findIndex(pt=>pt.v!==null)));
@@ -626,7 +696,7 @@ globalThis.SetKit = (() => {
       refresh();
     };
     face.onchange=refresh;
-    root.append(filters,note('Reference positions only. Confirm tooling and fitting templates before drilling. Runner screw positions are excluded.'),holder,
+    root.append(filters,note(stationScope(model)),holder,
       btn('Export all joint stations',()=>download(stationsCsv(model,allStations),'text/csv;charset=utf-8','PLYBOX-joint-stations.csv')));
     selector.onchange();
   }
@@ -636,10 +706,14 @@ globalThis.SetKit = (() => {
       ['Lay out the bases',p=>p.kind==='horizontal'&&p.level===0,'Match each base panel to its run and mark the upright centrelines.'+
         (model.feet.length?' Fit the inserts from the underside and bolt on the rubber feet before standing the base on the floor.':'')],
       ['Build the frame',p=>p.kind==='upright'||p.kind==='horizontal'&&p.level>0,'Build one tier at a time. Check the outer dimensions and diagonals as the shared uprights and horizontals go together.'],
-      ['Fit the backs',p=>p.kind==='back','Fit each removable back in its designated bay. Check that the catches remain reachable.'],
+      ['Fit the backs',p=>p.kind==='back',hasB01(model)?
+        'Square the frame. Jig two angles on the base and two under the top of each backed bay. Secure with M5 screws. Fit the panel from the rear with four low-profile M4 screws. Check the 5 mm recess and the 1 mm gaps. Leave room for removal.':
+        'Check the pin and catch detail on a sample before fitting the backs. Verify access to the release catches.',hasB01(model)?'b01':'back'],
       ['Install the drawer covers',p=>p.kind==='fixedShelf','Rest the cover on four supports. Check that the drawer travels freely without moving the cover.'],
-      ['Fit the adjustable shelves',p=>p.kind==='shelf','Press four supports into the uprights at the same height. Rest the shelf on all four flat pads.'],
-      ['Install drawers and doors',p=>p.kind==='door'||p.kind.startsWith('drawer'),'Fit the selected opening hardware. Check front alignment and travel against the adjacent bays.']
+      ['Fit the adjustable shelves',p=>p.kind==='shelf','Press four supports into the uprights at the same height. Rest the shelf on all four flat pads.'+
+        (model.cells.some(c=>c.adjustable)?' For three-position shelves, use the selected row in the drilling map. Leave the two spare rows empty.':'')],
+      ['Install drawers and doors',p=>p.kind==='door'||p.kind.startsWith('drawer'),'Fit the selected opening hardware. Check front alignment and travel against the adjacent bays.'+
+        (hasD01(model)?' '+drawerNote:'')]
     ].filter(s=>model.panels.some(s[1]));
     if(model.brace)steps.splice(2,0,['Review the C04 cable X',()=>false,
       'Keep the frame connectors in place. Check the four folded corners and both diagonals against the sample. On the trial drawing, 6.5 mm collars on one diagonal and 11 mm on the other locate the cable axes 5 and 9.5 mm behind the ply. Confirm the 3 mm eye thickness and 3 mm plate recess on the sample. Check locknut access, wire separation and pad clearance. The workshop must verify the fixings and tension before use.','brace']);
@@ -655,10 +729,10 @@ globalThis.SetKit = (() => {
       previous.disabled=!step;next.disabled=step===steps.length-1;counter.textContent='Step '+(step+1)+' of '+steps.length;
       const active=steps[step],plots=el('div',undefined,'sk-drawings');
       const visible=p=>steps.slice(0,step+1).some(([,match])=>match(p));
-      const braceStep=active[3]==='brace';
+      const braceStep=active[3]==='brace',backStep=active[3]==='b01';
       const brace=braceStep?'active':steps.slice(0,step).some(s=>s[3]==='brace');
-      for(const run of [0,1])if(model.cells.some(c=>c.run===run))plots.append(figure(braceStep?'Cable side':run?'Rear run':'Front run',
-        project(model,braceStep?braceView(model):run?'Rear':'Front',{filter:p=>p.run===run&&visible(p),active:active[1],feet:step===0?'active':true,brace})));
+      for(const run of [0,1])if(model.cells.some(c=>c.run===run))plots.append(figure(braceStep?'Cable side':backStep?'Back fixings':run?'Rear run':'Front run',
+        project(model,braceStep?braceView(model):backStep?backView(model):run?'Rear':'Front',{filter:p=>p.run===run&&visible(p),active:active[1],feet:step===0?'active':true,brace})));
       holder.replaceChildren(el('h3',active[0]),para(active[2]),plots,note('Highlighted parts are added at this stage.'));
     }
     root.append(ctrl,holder);refresh();
@@ -683,24 +757,42 @@ globalThis.SetKit = (() => {
     root.append(para(model.feet.length?'The overall height includes '+mm(model.feet[0].height)+' mm of ground clearance on '+model.feet.length+' rubber feet.':'The base sits directly on the floor.'),
       el('h3','Dimensioned drawings'),drawings(model),el('h3','Panel schedule'),
       table(['Component','Along grain × width','Stock','Finish','Qty'],groups(model).map(({part:p,qty})=>[p.name,mm(p.length)+' × '+mm(p.width)+' mm',p.thickness+' mm',finishName(p.finish),qty])),
-      note('Dimensions are in millimetres. Backs and drawer clearances are provisional until the hardware and finished board are checked.'),
-      el('h3','Fittings'),table(['Fitting','Qty'],hardware(model).map(f=>[f.name,f.quantity])));
+      note('R02 · Dimensions in millimetres. The workshop will verify the hardware and finished stock before manufacture.'));
+    const levels=new Map();
+    for(const p of model.panels)if(p.kind==='shelf'||p.kind==='fixedShelf'){
+      if(!levels.has(p.cellId))levels.set(p.cellId,[]);
+      levels.get(p.cellId).push(p);
+    }
+    const settings=model.cells.filter(c=>levels.has(c.id)||c.front!=='open');
+    if(settings.length){
+      root.append(el('h3','Bay settings'),table(['Bay ID','Front','Shelf underside above bay floor'],settings.map(c=>[
+        c.id,c.hingeSide?'Door · hinges on '+c.hingeSide:c.front==='drawer'?'Drawer'+(c.runnerAxis?' · '+mm(c.runnerAxis)+' mm runner axis':''):'Open',
+        (levels.get(c.id)||[]).map(p=>(p.kind==='fixedShelf'?'Cover at ':'')+mm(p.z-c.z)+' mm'+
+          (c.adjustable?' · '+(c.shelfOffset<0?'Lower':c.shelfOffset>0?'Upper':'Middle'):'')).join(', ')||'—'
+      ])),note('Hinge sides are shown as you face the door. The runner axis is measured from the inside base.'));
+    }
+    root.append(el('h3','Fittings'),table(['Fitting','Qty'],hardware(model).map(f=>[f.name,f.quantity])));
+    if(hasB01(model))root.append(note(backQuote));
     if(model.reviewNotes?.length){const list=el('ul',undefined,'sk-review');for(const text of model.reviewNotes)list.append(el('li',text));
       root.append(el('h3','Workshop review'),list);}
   }
   function printSpec(model,config,workshop=false){
     document.querySelector('#set-kit-print')?.remove();
     const page=el('article',undefined,'sk-print');page.id='set-kit-print';
-    page.append(el('div','PLYBOX · Construction Set','sk-print-brand'),el('h1',config.name||'Construction set'),el('p',(workshop?'Workshop review pack':'Design specification')+' · '+dim(model)+' overall (W × H × D)'),
+    page.append(el('div','PLYBOX · Construction Set · R02','sk-print-brand'),el('h1',config.name||'Construction set'),el('p',(workshop?'Workshop review pack':'Design specification')+' · '+dim(model)+' overall (W × H × D)'),
       el('p',(model.cells.length)+' bays · '+model.panels.length+' panels · guide price '+amount(estimate(model).total)+' before delivery'+(model.brace?' · excludes C04 brace':'')));
     spec(page,model,config);
     if(workshop){
       const stages=el('ol');for(const [title,,detail] of buildSteps(model)){const stage=el('li');stage.append(el('b',title+' '),document.createTextNode(detail));stages.append(stage);}
       const sheets=layout(model).pages;
-      page.append(el('h3','Build sequence'),stages,el('h3','Cutting layouts'),note('2440 × 1220 mm stock · 10 mm trim · 4 mm kerf. Grain runs along the long edge.'));
+      page.append(el('h3','Stock and finish'),para(stockNote+' '+edgeNote),
+        note('For quotation and fit review only. Check blind bore depth, tool point and face clearance on an offcut. Stagger opposing shelf holes. Approve a finished sample before CNC release.'),
+        note('Test stability and wall restraint separately. Give thin backs no structural role. Test larger frames, depth links and split joints before extending the range.'),
+        el('h3','Build sequence'),stages,el('h3','Cutting layouts'),note('2440 × 1220 mm stock · 10 mm trim · 4 mm kerf. Grain runs along the long edge.'));
       const cuts=el('div',undefined,'sk-cut-print');
       sheets.forEach(({batch,sheet,i},index)=>cuts.append(figure('Sheet '+(index+1)+' · '+finishName(batch.material)+' · '+batch.thickness+' mm',sheetDrawing({batch,sheet,i}))));
-      page.append(cuts,el('h3','Joint and fitting stations'),note('For horizontals, U is from the left end and V is from the front-run edge. For uprights, U is from the front-run edge and V is from the panel bottom. Confirm all positions and tooling against the actual fittings.'+(model.brace?' '+braceReview:'')),
+      page.append(cuts,el('h3','Joint and fitting stations'),note('For horizontals, U is from the left end and V is from the front-run edge. For uprights, U is from the front-run edge and V is from the panel bottom. For doors and backs, measure U from the left facing the front run and V from the bottom.'),
+        note(stationScope(model)),
         table(stationHead,stationRows(stationsByPanel(model))));
     }
     document.body.append(page);document.documentElement.classList.add('sk-printing');
@@ -730,6 +822,7 @@ globalThis.SetKit = (() => {
     if(type==='estimate'){
       body.append(figure(model.brace?'Cable side':'Front elevation',project(model,model.brace?braceView(model):'Front')),para(dim(model)+' overall (W × H × D)'),finishStats(model));
       if(model.brace)body.append(braceSummary(model));
+      if(hasB01(model))body.append(note(backQuote));
       body.append(para(price.oversize?'The workshop will review the oversized panels before pricing.':model.brace?'The guide covers the panels, finishes and standard fittings before delivery.':'Your guide price covers the cut panels, laminate finishes and fittings shown in this design. Delivery is quoted separately.'),
         btn('Prepare quote enquiry',()=>{dialog.close();SetEnquiry.show(model,config,price);},'sk-primary'));
     }

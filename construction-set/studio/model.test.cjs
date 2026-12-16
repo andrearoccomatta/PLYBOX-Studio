@@ -159,6 +159,104 @@ test('one support pattern uses the upright datum for different shelf edge gaps',
   }
 });
 
+test('The standard bedside has a recessed back and four pins at any of three reusable levels',()=>{
+  for (const run of [0,1]) {
+    const key=run+':0:0';
+    let pattern;
+    for (const offset of [-32,0,32,100,'32']) {
+      const selected=[-32,32].includes(offset)?offset:0;
+      const m=build({heights:run?[[],[1]]:[[1]],backs:[key],bays:{[key]:{front:'door',shelves:1,shelfOffset:offset}}});
+      checkGeometry(m);
+      assert.equal(m.panels.length,7);
+      assert.equal(m.cells[0].adjustable,true);
+      assert.equal(m.cells[0].shelfOffset,selected);
+      const shelf=m.panels.find(p=>p.kind==='shelf');
+      assert.deepEqual([shelf.w,shelf.d,shelf.h,shelf.y,shelf.z],[357,347,18,run?14:35,227+selected]);
+      const back=m.panels.find(p=>p.kind==='back');
+      assert.deepEqual([back.w,back.h,back.d,back.y,back.backSystem],[358,394,6,run?5:385,'B01']);
+      assert.equal(m.shelfBores.length,12);
+      assert.equal(m.fittings.shelfSupports,4);
+      assert.deepEqual(m.shelfBores.filter(b=>b.occupied),m.shelfSupports);
+      const positions=m.shelfBores.map(b=>[b.id,b.sidePosition]);
+      if (pattern) assert.deepEqual(positions,pattern);
+      pattern=positions;
+      assert.equal(new Set(m.shelfBores.map(b=>b.id)).size,12);
+      for(const s of m.shelfBores) {
+        assert.ok([75,342].includes(run?396-s.y:s.y));
+        assert.ok([152,184,216].includes(s.sidePosition[2]-m.cells[0].z));
+        assert.equal(s.occupied,s.z===shelf.z);
+        assert.deepEqual([s.boreDiameter,s.boreDepth],[5,8.5]);
+      }
+    }
+  }
+});
+
+test('Sideboard fronts, covers, hinge hands and B01 mounting positions match Revision 02',()=>{
+  for (const run of [0,1]) for (const drawer of [true,false]) for(const seam of ['continuous','perBay']) {
+    const keys=[0,1,2].map(i=>run+':'+(run?2-i:i)+':0');
+    const bays={[keys[0]]:{front:'door',shelves:1},[keys[1]]:{front:'open',shelves:1},
+      [keys[2]]:drawer?{front:'drawer',shelves:0}:{front:'door',shelves:1}};
+    const m=build({heights:run?[[],[1,1,1]]:[[1,1,1]],seam,bays,backs:keys});
+    checkGeometry(m);
+    assert.equal(m.panels.length,(drawer?19:14)+(seam==='continuous'?0:4));
+    assert.equal(m.shelfSupports.length,12);
+    assert.equal(m.shelfBores.length,drawer?28:36);
+    for (const s of m.shelfBores) {
+      assert.ok(!m.shelfBores.some(t=>t.panelId===s.panelId && t.face!==s.face && Math.abs(t.y-s.y)<32));
+    }
+    const cell=i=>m.cells.find(c=>c.id===keys[i]);
+    const p=id=>m.panels.find(panel=>panel.id===id);
+    const dims=part=>[part.w,part.d,part.h];
+    assert.equal(cell(0).hingeSide,'left');
+    assert.deepEqual(dims(p('D-'+keys[0])),[354,18,390]);
+    const centre=p('S1-'+keys[1]);
+    assert.deepEqual(dims(centre),[357,377,18]);
+    assert.deepEqual([centre.y,centre.z],[run?14:5,227]);
+    if(drawer) {
+      const deck=p('T-'+keys[2]);
+      assert.deepEqual(dims(deck),dims(centre));
+      assert.deepEqual([deck.y,deck.z],[centre.y,centre.z]);
+      assert.deepEqual(dims(p('DF-'+keys[2])),[354,18,183]);
+      assert.deepEqual(dims(p('DS-L-'+keys[2])),[12,350,165]);
+      assert.deepEqual(dims(p('DB-'+keys[2])),[310,12,165]);
+      assert.deepEqual(dims(p('DU-'+keys[2])),[334,350,6]);
+      assert.equal(cell(2).runnerAxis,64);
+      assert.equal(cell(2).runnerCode,'DZ3832-0035TR');
+      assert.equal(cell(2).adjustable,false);
+    } else {
+      assert.equal(cell(2).hingeSide,'right');
+      assert.deepEqual(dims(p('D-'+keys[2])),dims(p('D-'+keys[0])));
+    }
+    assert.equal(m.fittings.backKits,3);
+    assert.equal(m.fittings.backAngles,12);
+    assert.equal(m.b01.length,12);
+    for (const a of m.b01) {
+      const back=p(a.panelId),cap=p(a.capId);
+      assert.equal(back.cellId,a.cellId);
+      assert.ok(a.x>cap.x && a.x<cap.x+cap.w);
+      assert.ok([49,back.w-49].includes(a.x-back.x));
+      assert.equal(a.y,run?26:370);
+      assert.equal(a.z,a.top?cap.z:cap.z+cap.h);
+      assert.equal(a.top?back.z+back.h-(a.z-16):a.z+16-back.z,15);
+    }
+  }
+});
+
+test('B01 is confined to supported single-tier bays and extra shelves survive a saved drawer layout',()=>{
+  for(const change of [{heights:[[2]]},{heights:[[1],[1]]},{thickness:12},{customSize:true,moduleSize:{w:450,h:432,d:396}}]){
+    const m=build({heights:[[1]],backs:['0:0:0'],...change});
+    assert.equal(m.fittings.backKits,1);
+    assert.equal(m.fittings.backAngles,0);
+    assert.equal(m.b01.length,0);
+    assert.equal(m.panels.find(p=>p.kind==='back').backSystem,undefined);
+  }
+  const m=build({heights:[[1]],bays:{'0:0:0':{front:'drawer',shelves:1,shelfOffset:32}}});
+  checkGeometry(m);
+  assert.equal(m.counts.shelves,1);
+  assert.equal(m.shelfBores.length,8);
+  assert.equal(m.cells[0].shelfOffset,0);
+});
+
 test('C04 fits the same frame as an open grid and measures between eyes, independently of the feet',()=>{
   for (const [across,tiers] of [[2,1],[2,2],[4,2],[4,4]]) {
     for (const feet of [true,false]) for (const run of [0,1]) {
@@ -173,7 +271,7 @@ test('C04 fits the same frame as an open grid and measures between eyes, indepen
       assert.equal(m.brace.installedDepth,414);
       assert.equal(m.size.d,396);
       assert.equal(m.fittings.braceScrews,8);
-      assert.equal(m.fittings.braceInserts,4+4*tiers);
+      assert.equal(m.fittings.braceInserts,tiers===1?8:12);
       assert.equal(m.fittings.bodies,open.fittings.bodies);
     }
   }

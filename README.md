@@ -8,6 +8,10 @@ A browser-based designer for modular plywood furniture. Start with a sideboard, 
 
 The public configurator lives in `construction-set/studio/`. Try the [open 4 × 4](https://plybox.xyz/?layout=c04), [low 4 × 2](https://plybox.xyz/?layout=c04-wide) or [C04 corner](https://plybox.xyz/?layout=c04&inspect=brace). The original standalone designer remains available at the repository root.
 
+Revision 02 opens on the two-door sideboard. The bedside, drawer sideboard and two-bay extension trial are in Templates. Links to the Studio directory accept `?layout=sideboard`, `?layout=drawer`, `?layout=bedside` and `?layout=starter`. Saved configurations take precedence over the template defaults. Version 2 files can include a per-bay `shelfOffset` of −32, 0 or 32 mm for one standard adjustable shelf. An explicit shelf above a drawer remains in the saved design.
+
+The first three presets use 7 (bedside), 14 (two-door) or 19 (drawer) panels. B01 applies to standard single-tier, single-run backs only. The £8 back fitting allowance in the guide price is provisional. D01 runner fit, finished thickness and bore positions need a physical trial. Try the starter in one and two tiers to compare five and nine frame panels. Reuse of fitted parts is a test objective.
+
 The C04 prototype uses two adjustable cables across one rectangular open back. It requires standard 18 mm modules, continuous horizontals and clear corner bays. Four 18 mm rear pads increase the nominal depth from 396 to 414 mm before allowing for skirting. The guide price excludes the brace kit and delivery. Confirm all machining, cable lengths, attachment, stability and costs with the workshop before production.
 
 Run `node --test tests/*.test.cjs construction-set/studio/*.test.cjs` from the repository root to test both designers.

@@ -30,12 +30,23 @@
     return stations;
   }
 
-  // Reference fittings only. Both mating cuts come from the same pin axis.
+  // B01 fastens through the rear face. The M5 receiver envelope illustrates
+  // the fit, not a pilot size. Other layouts retain the edge-pin study.
   function backStations(model) {
     const caps=new Map(),result=[];
     for(const p of model.panels)if(p.kind==='horizontal')
       for(let i=p.firstColumn;i<=p.lastColumn;i++)caps.set([p.run,i,p.level].join(':'),p);
-    for(const p of model.panels)if(p.kind==='back'){
+    for(const {panelId,capId,x,y,z,top} of model.b01||[]){
+      const p=model.panels.find(panel=>panel.id===panelId);
+      const id='B01-'+panelId+'-'+(top?'T':'B')+(x<p.x+p.w/2?'1':'2');
+      const sign=top?-1:1,rear=p.run===1?-1:1;
+      const cut={kind:'hole',panelId,axis:1,sign:rear,center:[x,p.y+(rear>0?p.d:0),z+sign*16],
+        radius:2.5,depth:p.d,plainThrough:true,backStation:id};
+      const receiver={kind:'hole',panelId:capId,axis:2,sign,center:[x,y,z],
+        radius:5.05,depth:11,backStation:id};
+      result.push({id,system:'B01',top,cut,receiver});
+    }
+    for(const p of model.panels)if(p.kind==='back'&&p.backSystem!=='B01'){
       const y=p.y+p.d/2,inset=Math.min(48,p.w/3);
       for(const x of [p.x+inset,p.x+p.w-inset])for(const sign of [-1,1]){
         const top=sign===1,cap=caps.get([p.run,p.col,p.tier+Number(top)].join(':'));
@@ -49,6 +60,65 @@
     }
     return result;
   }
+
+  // B01 is a single bent sheet. Cache one normalised mesh per orientation,
+  // including the two clearance holes exposed in the exploded view.
+  const angleCache=new Map();
+  function angleShape(rear,dir){
+    const key=rear+','+dir;
+    if(angleCache.has(key))return angleCache.get(key);
+    const points=[],faces=[],indices=new Map();
+    const point=([x,y,z])=>[x/24,(24-y)*rear/26,(z-12)*dir/24];
+    function face(vertices,[nx,ny,nz]){
+      const ids=vertices.map(v=>{
+        const k=v.join(',');
+        if(!indices.has(k)){indices.set(k,points.length);points.push(point(v));}
+        return indices.get(k);
+      });
+      const [a,b,c]=ids.map(i=>points[i]);
+      const [i,j,k]=b.map((v,m)=>v-a[m]),[u,v,w]=c.map((t,m)=>t-a[m]);
+      const r=[j*w-k*v,k*u-i*w,i*v-j*u];
+      if(r[0]*nx-r[1]*ny*rear+r[2]*nz*dir<0)ids.reverse();
+      const n=[24*nx,-rear*26*ny,24*dir*nz], length=Math.hypot(...n);
+      faces.push({ids,normal:n.map(x=>x/length)});
+    }
+    // Sweep the two planar portions between the outside edges and bore.
+    function leg(map,length,axis,radius){
+      const outline=[[-12,0],[12,0]];
+      for(const side of [1,-1])for(let i=0;i<=4;i++){
+        const a=Math.PI*(i+(side===1?0:4))/8;
+        outline.push([10*side+2*Math.cos(a),length-2+2*Math.sin(a)]);
+      }
+      const loop=outline.flatMap(([x,y],i)=>{
+        const [u,v]=outline[(i+1)%outline.length],count=Math.ceil(Math.hypot(u-x,v-y)/4);
+        return Array.from({length:count},(_,j)=>[x+(u-x)*j/count,y+(v-y)*j/count]);
+      });
+      const rim=loop.map(([x,y])=>{
+        const t=radius/Math.hypot(x,y-axis);
+        return [t*x,axis+t*(y-axis)];
+      });
+      const origin=map(0,0,0),normal=(...q)=>map(...q).map((v,i)=>v-origin[i]);
+      const wall=(a,b)=>face([map(...a,0),map(...b,0),map(...b,2),map(...a,2)],normal(b[1]-a[1],a[0]-b[0],0));
+      for(let i=0;i<loop.length;i++){
+        const j=(i+1)%loop.length,a=loop[i],b=loop[j];
+        if(a[1]||b[1])wall(a,b); // the edge at zero is continuous with the bend
+        wall(rim[j],rim[i]);
+        for(const t of [0,2])face([a,b,rim[j],rim[i]].map(p=>map(...p,t)),normal(0,0,t-1));
+      }
+    }
+    leg((x,y,t)=>[x,15+y,t],22,11,2.8);
+    leg((x,z,t)=>[x,11+t,4+z],20,12,2.25);
+    // Radius 2 inside, 4 outside. Both legs meet the bend tangentially.
+    const arc=(x,r,i)=>[x,15-r*Math.cos(i*Math.PI/12),4-r*Math.sin(i*Math.PI/12)];
+    for(let i=0;i<6;i++){
+      const a=(i+.5)*Math.PI/12;
+      for(const r of [2,4])face([arc(-12,r,i),arc(12,r,i),arc(12,r,i+1),arc(-12,r,i+1)],
+        [0,(3-r)*Math.cos(a),(3-r)*Math.sin(a)]);
+      for(const x of [-12,12])face([arc(x,2,i),arc(x,4,i),arc(x,4,i+1),arc(x,2,i+1)],[x,0,0]);
+    }
+    const shape={points,faces};angleCache.set(key,shape);return shape;
+  }
+
   function primitives(model, options = {}) {
     const output = [], panels = new Map(model.panels.map(p => [p.id, p]));
     const horizontal = new Map();
@@ -69,6 +139,13 @@
     };
     const hole = (p,center,axis,sign,radius,depth) =>
       output.push({kind:'hole', panelId:p.id, center,axis,sign,radius,depth});
+    // Keep the drive inside the quoted head envelope, including in the rear view.
+    function buttonHead(p,seat,axis,sign,radius,height,offset) {
+      const at=d=>seat.map((n,i)=>i===axis?n+sign*d:n);
+      cylinder(p,at((height-.75)/2),axis,radius,height-.75,'zinc',offset);
+      cylinder(p,at(height-.375),axis,radius-.75,.75,'zinc',offset,1.55);
+      cylinder(p,at(height-.7),axis,1.55,.1,'socket',offset).segments=6;
+    }
     function screw(p, point, axis, sign, radius, offset) {
       const head = point.slice(); head[axis] += .5 * sign;
       cylinder(p,head,axis,radius,1,'zinc',offset);
@@ -134,13 +211,17 @@
         cylinder(cap,[x,y,z+height+4],2,2.95,9,'steel',lift);
       }
     }
+    // The extra positions are empty holes. Only the selected four pins support a shelf.
+    for (const f of model.shelfBores || model.shelfSupports || []) {
+      const post=panels.get(f.panelId);
+      if(post)hole(post,f.sidePosition,0,f.face==='+x'?1:-1,f.boreDiameter/2,f.boreDepth);
+    }
     for (const f of model.shelfSupports || []) {
       const post=panels.get(f.panelId), shelf=panels.get(f.shelfId);
       if (!post || !shelf) continue;
       const s=f.face==='+x'?1:-1;
       const side=f.sidePosition;
       // Sekura 2 schematic casting. The flat ledge stops at the panel underside.
-      hole(post,side,0,s,f.boreDiameter/2,f.boreDepth);
       const shift=[s*13,0,-13];
       begin('Sekura 2 shelf support',f.id);
       cylinder(post,[side[0]-s*4,side[1],side[2]],0,f.boreDiameter/2,8,'zinc',shift);
@@ -153,14 +234,14 @@
       const outward=cell.outward, frontY=outward<0?cell.y:cell.y+cell.d;
       const insideY=dist=>frontY-outward*dist;
       const top=horizontal.get([cell.run,cell.col,cell.tier+1].join(':'));
-      const base=horizontal.get([cell.run,cell.col,cell.tier].join(':'));
       const left=panels.get('U-'+cell.run+'-'+cell.col+'-'+cell.tier);
       const right=panels.get('U-'+cell.run+'-'+(cell.col+1)+'-'+cell.tier);
       if (cell.front === 'drawer') {
         for (const [post,side,innerSign] of [[left,'L',1],[right,'R',-1]]) {
           const wall=panels.get('DS-'+side+'-'+cell.id);
           const faceX=innerSign>0?post.x+post.w:post.x;
-          const z=wall.z+Math.min(cell.runnerCode?25:22,wall.h*.50), y=wall.y+wall.d/2;
+          const z=cell.runnerAxis!=null ? cell.z+cell.runnerAxis : wall.z+Math.min(cell.runnerCode?25:22,wall.h*.50);
+          const y=wall.y+wall.d/2;
           const h=cell.runnerCode?45.7:Math.min(26,wall.h*.86);
           // The outer channel stays on the upright. The inner member follows the drawer side.
           begin('Fixed drawer runner', wall.id);
@@ -177,7 +258,8 @@
 
       if (cell.front === 'door') {
         const door=panels.get('D-'+cell.id);
-        const s=outward<0?1:-1, post=s===1?left:right;
+        // Hinge hand is relative to the accessible side of the run.
+        const s=cell.hingeSide==='right'?outward:-outward, post=s===1?left:right;
         const sideX=s>0?post.x+post.w:post.x, nearX=s>0?door.x:door.x+door.w;
         const cupX=nearX+s*21.5, innerDepth=5+door.d, rearY=insideY(innerDepth);
         const shelfLevels=model.panels.filter(p=>p.cellId===cell.id && p.kind==='shelf');
@@ -228,21 +310,51 @@
           cylinder(door,[nearX+s*1.5,insideY(innerDepth+4),z],2,3,13,'zinc',cupShift);
         }
         const latchX=(s>0?door.x+door.w:door.x)-s*Math.min(42,door.w/2);
-        const nose=innerDepth+3.1, latchZ=top.z-8;
+        // One centreline and a common contact plane for strike and plunger.
+        const nose=innerDepth+1.2, latchZ=top.z-16;
         begin('Magnetic push latch', cell.id);
-        box(top,[latchX,insideY(nose+45),top.z-2],[14,72,4],'graphite');
+        box(top,[latchX,insideY(nose+45),top.z-5.5],[14,72,11],'graphite');
         cylinder(top,[latchX,insideY(nose+43),latchZ],1,6,68,'graphite');
-        cylinder(top,[latchX,insideY(nose+4.7),latchZ],1,4.8,9.4,'zinc');
+        cylinder(top,[latchX,insideY(nose+4.5),latchZ],1,4.8,9,'zinc');
         begin('Latch strike plate', cell.id);
-        cylinder(door,[latchX,rearY-outward*.6,top.z-11],1,7.5,1.2,'steel');
+        cylinder(door,[latchX,rearY-outward*.6,latchZ],1,7.5,1.2,'steel');
         for (const depth of [innerDepth+22,innerDepth+54]) {
           hole(top,[latchX,insideY(depth),top.z],2,-1,1.25,Math.min(10,top.h-2));
         }
       }
 
     }
-    for(const {cut,receiver} of backStations(model)){
+    for(const {id,system,cut,receiver} of backStations(model)){
       output.push(cut,receiver);
+      if(system==='B01'){
+        // Open the inner face too. Only the entry cut draws the wall of this bore.
+        const back=panels.get(cut.panelId), cap=panels.get(receiver.panelId);
+        const [x,y,z]=receiver.center, dir=receiver.sign, rear=cut.sign;
+        const at=(depth,rise)=>[x,y+rear*(26-depth),z+dir*rise];
+        output.push({...cut,center:[x,cut.center[1]-rear*back.d,cut.center[2]],sign:-rear,exit:true});
+
+        // Local depth is measured inwards from the back of the frame.
+        const shift=[0,rear*44,dir*22];
+        begin('B01 folded angle',id);
+        component.description='24 × 26 × 24 mm · 2 mm steel · trial';
+        output.push({kind:'angle',component,panelId:cap.id,center:at(24,12),size:[24,26,24],
+          shape:angleShape(rear,dir),material:'graphite',offset:shift});
+        begin('B01 captive receiver',id);
+        cylinder(cap,at(15.5,16),1,4.5,5,'graphite',shift,2.05);
+        begin('B01 blind insert',id);
+        cylinder(cap,at(26,-5),2,5,10,'brass',undefined,2.55);
+        begin('B01 cap screw',id);
+        component.description='M5 × 10 mm · trial';
+        const up=[0,shift[1],dir*44];
+        cylinder(cap,at(26,-3),2,2.5,10,'steel',up);
+        buttonHead(cap,at(26,2),2,dir,4.7,2.75,up);
+        begin('B01 back screw',id);
+        component.description='M4 × 12 mm · 2.4 mm inside the rear edge';
+        const pull=[0,rear*25,0];
+        cylinder(back,at(11,16),1,2,12,'steel',pull);
+        buttonHead(back,at(5,16),1,rear,4.9,2.6,pull);
+        continue;
+      }
       const p=panels.get(cut.panelId),[x,y,z]=cut.center,top=cut.sign===1;
       const shift=top?[0,p.outward*22,0]:[0,0,-15];
       begin(top?'Back release catch':'Back locating pin',p.cellId,x===p.x+Math.min(48,p.w/3));

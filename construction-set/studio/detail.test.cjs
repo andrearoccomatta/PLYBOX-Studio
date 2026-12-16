@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {build} = require('./model.js');
-const {primitives,frameStations,machinePocketFace} = require('./detail.js');
+const {primitives,frameStations,backStations,machinePocketFace} = require('./detail.js');
 
 test('the assembled joint uses one sleeve per pair, with a service-face housing in each upright end', () => {
   const model = build({heights:[[2,2],[1,1]]});
@@ -87,18 +87,22 @@ test('the three-pass pocket removes the same area as its floor and opens onto ei
   }
 });
 
-test('back slots, lower pin bores and both sockets are open in the actual viewer mesh',()=>{
+function detailViewer(){
   const fs=require('node:fs'),vm=require('node:vm');
   require('../../fabrication.js');
   const window={SetDetail:require('./detail.js'),PlyFabrication:globalThis.PlyFabrication};
   const code=fs.readFileSync(require.resolve('./viewer.js'),'utf8');
-  vm.runInNewContext(code.replace('window.SetViewer={create}', 'window.SetViewer={panelShape,hitItem}'),
+  vm.runInNewContext(code.replace('window.SetViewer={create}', 'window.SetViewer={makeState,panelShape,hitItem}'),
     {window,document:{currentScript:{src:'https://example.test/viewer.js'}}});
-  const {panelShape,hitItem}=window.SetViewer;
+  return window.SetViewer;
+}
+
+test('back slots, lower pin bores and both sockets are open in the actual viewer mesh',()=>{
+  const {panelShape,hitItem}=detailViewer();
   for(const thickness of [12,18,24,30]){
     const model=build({thickness,heights:[[2,2],[2,2]],backs:['0:0:0','0:0:1','1:1:0','1:1:1']});
     const ops=primitives(model,{explode:1}),cache=new Map(),items=new Map();
-    const stations=window.SetDetail.backStations(model);
+    const stations=backStations(model);
     assert.equal(stations.length,16);
     for(const {cut,receiver} of stations){
       assert.deepEqual(cut.center.slice(0,2),receiver.center.slice(0,2));
@@ -120,4 +124,105 @@ test('back slots, lower pin bores and both sockets are open in the actual viewer
       }
     }
   }
+});
+
+test('B01 angles, face bores and cap inserts share screw axes on either run',()=>{
+  const {makeState,hitItem}=detailViewer();
+  for(const run of [0,1]){
+    const rear=run?-1:1,datum=run?0:396;
+    const model=build({heights:run?[[],[1]]:[[1],[]],backs:[run+':0:0']});
+    const stations=backStations(model),parts=primitives(model);
+    assert.equal(stations.length,4);
+    assert.ok(!parts.some(p=>p.kind==='catchSlot'||p.component?.name==='Back locating pin'));
+    const state=makeState(model,{},new Map()),board=id=>state.items.find(p=>p.p.id===id);
+    const hardware=name=>state.hardware.filter(p=>p.component.name===name);
+    const angles=hardware('B01 folded angle');
+    assert.equal(angles.length,4);
+    assert.equal(new Set(angles.map(p=>p.shape)).size,2);
+    for(const {id,system,top,cut,receiver} of stations){
+      const dir=top?-1:1;
+      const [x,y,z]=cut.center;
+      assert.equal(system,'B01');
+      assert.equal(cut.radius,2.5);
+      assert.ok(x===68||x===328);
+      assert.equal(y,datum-rear*5);
+      assert.equal(z,top?418:54);
+      assert.deepEqual(receiver.center,[x,datum-rear*26,z-dir*16]);
+      assert.equal(receiver.sign,dir);
+      const angle=angles.find(p=>p.component.id.endsWith('|'+id));
+      const backRay=[x,datum+rear*2,z],backDir=[0,-rear,0];
+      const capRay=[x,receiver.center[1],receiver.center[2]+dir*28],capDir=[0,0,-dir];
+      assert.equal(hitItem(board(cut.panelId),backRay,backDir),Infinity);
+      assert.equal(hitItem(angle,backRay,backDir),Infinity);
+      assert.equal(hitItem(angle,capRay,capDir),Infinity);
+      assert.ok(Math.abs(hitItem(board(receiver.panelId),capRay,capDir)-39)<1e-5);
+      backRay[0]+=4; capRay[0]+=4;
+      assert.ok(Math.abs(hitItem(board(cut.panelId),backRay,backDir)-7)<1e-5);
+      assert.ok(Math.abs(hitItem(angle,backRay,backDir)-13)<1e-5);
+      assert.ok(Math.abs(hitItem(angle,capRay,capDir)-26)<1e-5);
+    }
+    const screws=hardware('B01 back screw');
+    assert.equal(new Set(screws.map(h=>h.component.id)).size,4);
+    const inset=Math.min(...screws.map(h=>(datum-h.shift[1])*rear-h.scale[1]/2));
+    assert.ok(Math.abs(inset-2.4)<1e-5);
+  }
+});
+
+test('one adjustable shelf has twelve bores and four supports in every position',()=>{
+  for(const offset of [-32,0,32]){
+    const model=build({heights:[[1],[]],bays:{'0:0:0':{front:'door',shelves:1,shelfOffset:offset}}});
+    const parts=primitives(model);
+    const bores=parts.filter(p=>p.kind==='hole'&&p.axis===0&&p.radius===2.5);
+    const pins=parts.filter(p=>p.component?.name==='Sekura 2 shelf support'&&p.axis===0);
+    assert.equal(bores.length,12);
+    assert.equal(pins.length,4);
+    for(const z of [152,184,216])assert.equal(bores.filter(p=>p.center[2]===38+z).length,4);
+    for(const pin of pins){
+      assert.equal(pin.center[2],38+184+offset);
+      assert.ok(bores.some(p=>p.panelId===pin.panelId&&p.center[1]===pin.center[1]&&p.center[2]===pin.center[2]));
+    }
+  }
+});
+
+test('both door hands use the outer posts and the strike and plunger meet on a common axis',()=>{
+  const {makeState}=detailViewer();
+  for(const run of [0,1]){
+    const ids=[run+':0:0',run+':2:0'];
+    const model=build({heights:run?[[],[1,1,1]]:[[1,1,1],[]],bays:Object.fromEntries(ids.map(id=>[id,{front:'door'}]))});
+    const parts=primitives(model),state=makeState(model,{opened:ids},new Map());
+    for(const id of ids){
+      const door=model.panels.find(p=>p.kind==='door'&&p.cellId===id), left=door.col===0;
+      const plates=parts.filter(p=>p.component?.name==='Hinge mounting plate'&&p.component.id.includes('|'+id+'|'));
+      assert.equal(plates.length,2);
+      assert.ok(plates.every(p=>p.panelId==='U-'+run+'-'+(left?0:3)+'-0'));
+      const pivot=state.items.find(p=>p.p.id===door.id).pivot;
+      assert.equal(pivot[0],left?0:354);
+      assert.equal(pivot[1],run?18:0);
+      const strike=parts.find(p=>p.panelId===door.id&&p.component?.name==='Latch strike plate');
+      const nose=parts.find(p=>p.radius===4.8&&p.component?.id==='Magnetic push latch|'+id);
+      assert.equal(strike.center[0],nose.center[0]);
+      assert.equal(strike.center[2],nose.center[2]);
+      assert.equal(nose.center[2],434-16);
+      assert.ok(Math.abs(Math.abs(strike.center[1]-nose.center[1])-(nose.length+strike.length)/2)<1e-6);
+    }
+  }
+});
+
+test('D01 runner has 7.95 mm vertical clearance to the lower connector and cover has fixed supports',()=>{
+  const model=build({heights:[[1],[]],backs:['0:0:0'],bays:{'0:0:0':{front:'drawer'}}});
+  const parts=primitives(model);
+  const rails=parts.filter(p=>p.component?.name==='Fixed drawer runner'&&p.size[2]===45.7);
+  assert.equal(rails.length,2);
+  for(const rail of rails){
+    assert.equal(rail.center[2],38+64);
+    assert.ok(Math.abs(rail.center[2]-rail.size[2]/2-(38+33.2)-7.95)<1e-6);
+  }
+  assert.equal(parts.filter(p=>p.kind==='hole'&&p.axis===0&&p.radius===2.5).length,4);
+  const floor=model.panels.find(p=>p.kind==='drawerBase');
+  const keepers=parts.filter(p=>p.component?.name==='B01 captive receiver');
+  const receiverReach=Math.min(...keepers.map(p=>p.center[1]-p.length/2));
+  assert.equal(receiverReach-(floor.y+floor.d),5);
+  const heads=parts.filter(p=>p.component?.name==='B01 cap screw'&&p.center[2]<floor.z);
+  const headTop=Math.max(...heads.map(p=>p.center[2]+p.length/2));
+  assert.equal(floor.z-headTop,5.25);
 });

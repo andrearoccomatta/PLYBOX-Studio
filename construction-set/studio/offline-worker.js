@@ -1,12 +1,13 @@
 // Make the private loopback preview available after the local server has stopped.
 const scope = self.registration.scope;
 const cachePrefix = 'plybox-studio-preview:' + new URL(scope).pathname + ':';
-const cacheName = cachePrefix + '10';
+const cacheName = cachePrefix + '11';
 const url = path => new URL(path, scope).href;
 const home = url('index.html');
 const study = url('../joint-study.html');
 const assets = new Set([
-  ...['frame-corner','rubber-foot','removable-back','inset-door','drawer-cover','c04'].flatMap(name=>['joints/'+name+'.webp','joints/'+name+'-card.webp']),
+  ...['frame-corner','rubber-foot','removable-back','inset-door','drawer-cover','c04','b01'].flatMap(name=>['joints/'+name+'.webp','joints/'+name+'-card.webp']),
+  'layouts/sideboard.webp','layouts/drawer.webp','layouts/bedside.webp',
   'index.html', 'studio.css', 'kit.css', 'enquiry.css', 'library.css',
   'model.js', 'detail.js', 'viewer.js', 'kit.js', 'enquiry.js', 'library.js', 'studio.js',
   '../vendor/three.min.js', '../joint-study.html',
