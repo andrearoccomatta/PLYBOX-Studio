@@ -30,6 +30,11 @@ test('C04 hardware follows both orientations, frame dimensions and the parts lis
       else if(part.component.name==='C04 folded corner')assert.equal(outer,-brace.plateInset);
       else assert.ok(outer<brace.rearAllowance);
     }
+    const spacers=all('C04 spacer');
+    assert.deepEqual(Array.from(spacers,p=>p.bounds[1]).sort((a,b)=>a-b),[6.5,6.5,11,11]);
+    for(const spacer of spacers) {
+      assert.ok(spacer.component.description.startsWith(spacer.bounds[1]+' mm trial collar'));
+    }
     const cables=all('C04 cable');
     assert.equal(cables.length,fittings.braceCables);
     const ray=[size.w/2,datum+rear*100,(size.h+model.feetHeight)/2];

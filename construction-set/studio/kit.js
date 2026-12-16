@@ -31,7 +31,7 @@ globalThis.SetKit = (() => {
       ['braceBrackets',mm(plateThickness)+' mm folded steel corner · oxide red'],
       ['braceScrews','M5 button screw · one per return'],
       ['braceInserts','M5 blind insert'+(spares?' · include plugs for '+spares+' spare positions':'')],
-      ['bracePivots','M5 eye pivot set · 2 short and 2 tall collars across the kit'],
+      ['bracePivots','M5 eye pivot set · trial collars, 2 × 6.5 mm and 2 × 11 mm across the kit'],
       ['braceCables','Ø'+mm(cableDiameter)+' mm cable with adjustable eyes · '+braceSpan(model)+' nominal eye centres, verify on frame'],
       ['bracePads',mm(model.brace.rearAllowance)+' mm rear stop with replaceable soft cap']
     ].map(([id,name])=>({id,name:'C04 · '+name,rate:null,quantity:model.fittings[id]}));
@@ -642,7 +642,7 @@ globalThis.SetKit = (() => {
       ['Install drawers and doors',p=>p.kind==='door'||p.kind.startsWith('drawer'),'Fit the selected opening hardware. Check front alignment and travel against the adjacent bays.']
     ].filter(s=>model.panels.some(s[1]));
     if(model.brace)steps.splice(2,0,['Review the C04 cable X',()=>false,
-      'Keep the frame connectors in place. Check the four folded corners and both diagonals against the sample. Pair the 5 mm collars on one cable and the 9.5 mm collars on the other. Check locknut access, wire separation and pad clearance. The workshop must verify the fixings and tension before use.','brace']);
+      'Keep the frame connectors in place. Check the four folded corners and both diagonals against the sample. On the trial drawing, 6.5 mm collars on one diagonal and 11 mm on the other locate the cable axes 5 and 9.5 mm behind the ply. Confirm the 3 mm eye thickness and 3 mm plate recess on the sample. Check locknut access, wire separation and pad clearance. The workshop must verify the fixings and tension before use.','brace']);
     return steps;
   }
   function sequenceView(root,model){

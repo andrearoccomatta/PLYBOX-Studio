@@ -259,8 +259,10 @@
           sweep(pivot,circle(5),-7,-6,'zinc',[0,0,2.65]);
           sweep(pivot,circle(8/Math.sqrt(3),6),-12,-7,'graphite',[0,0,2.5]);
         });
-        part('C04 spacer',id,cap,shift(88),false,plane+' mm collar',()=>
-          sweep(pivot,circle(4.85),-3,plane-1.5,'zinc',[0,0,2.65]));
+        // A collar runs from the recessed plate to the inside face of a 3 mm eye.
+        const collarLength=plateInset+plane-1.5;
+        part('C04 spacer',id,cap,shift(88),false,collarLength+' mm trial collar · cable axis +'+plane+' mm',()=>
+          sweep(pivot,circle(4.85),-plateInset,plane-1.5,'zinc',[0,0,2.65]));
         part('C04 pivot screw',id,cap,shift(145),false,'M5 × '+(far?25:20)+' mm',()=>
           button((a,b,t)=>pivot(a,b,t+plane+1.5),far?25:20));
         part('C04 adjustable eye',id,cap,shift(112),false,'M5 · threaded eye and locknut',()=>{
