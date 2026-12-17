@@ -5,13 +5,13 @@ globalThis.SetKit = (() => {
   const number=new Intl.NumberFormat('en-GB',{maximumFractionDigits:2});
   const pounds=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:0});
   const mm=n=>number.format(n);
-  const amount=n=>n===null?'On request':pounds.format(n);
+  const amount=n=>n===null?'Quote only':pounds.format(n);
   const finishName=id=>Plybox.stockName(id);
   const colour=id=>Plybox.finishes[id]?.[1]||'#d9b785';
   // Retail allowances per fitting; the workshop confirms selected hardware when it quotes.
   const fittingList=[
     ['bodies','Frame connector body',3.5],['blinds','Single-sided insert',1.2],['through','Shared insert',1.8],
-    ['seamKits','Panel seam fitting set',6],['depthSeams','Frame depth splice set',9],
+    ['depthSeams','Frame depth splice set',9],
     ['backKits','Back locating and release set · trial',8],['hinges','Unsprung inset hinge and mounting plate · trial',10],
     ['latches','Magnetic push latch and matching strike',7],['runnerPairs','Pair of drawer runners',34],
     ['shelfSupports','Sekura 2 shelf support (25100)',0.45],
@@ -97,11 +97,20 @@ globalThis.SetKit = (() => {
   }
   const cachedPrices=new WeakMap(),cachedLayouts=new WeakMap();
 
+  function deliverySummary(model){
+    const {longest,review,oversize,braceConflict,holds}=model.delivery;
+    return {
+      access:model.restrictedAccess?'Restricted access reported':'No access restrictions reported',
+      longest:'Longest panel '+mm(longest)+' mm before packing',
+      holds,quoteOnly:review||oversize||braceConflict
+    };
+  }
+
   function estimate(model){
     if(cachedPrices.has(model))return cachedPrices.get(model);
     const {corePerSquareMetre,firstLaminateStock,decorSetup,laminatePerFaceSquareMetre}=PlyPricing.tariff;
     const groups=new Map();
-    let fabrication=56,oversize=false;
+    let fabrication=56,oversize=model.delivery.oversize;
     for(const p of model.panels){
       const key=p.finish+'/'+p.thickness;
       let group=groups.get(key);
@@ -113,15 +122,18 @@ globalThis.SetKit = (() => {
     let material=0;
     for(const g of groups.values()){
       // Thin back and drawer-bottom stock uses the lowest Studio allowance until quoted.
-      const gauge=Object.hasOwn(corePerSquareMetre,g.gauge)?g.gauge:12;
+      // Retain the existing 6 mm back allowance. Never price an actual gauge as a thinner board.
+      const gauge=g.gauge===6?12:g.gauge;
+      if(!Object.hasOwn(corePerSquareMetre,gauge))throw new RangeError('Price requires a nominal stock gauge.');
       const core=g.area*corePerSquareMetre[gauge];
       material+=g.finish==='birch'?core:
         Math.max(core+decorSetup,firstLaminateStock[gauge])+2*g.area*laminatePerFaceSquareMetre;
     }
     const fittings=hardware(model).filter(f=>f.rate!==null).reduce((s,f)=>s+f.quantity*f.rate,0);
-    const result={total:oversize||!model.panels.length?null:Math.ceil(material+fabrication+fittings),currency:'GBP',beforeDelivery:true,oversize};
+    const quoteOnly=oversize||deliverySummary(model).quoteOnly||!model.panels.length;
+    const result={total:quoteOnly?null:Math.ceil(material+fabrication+fittings),currency:'GBP',beforeDelivery:true,oversize};
     if(model.brace)result.quoteBrace=true;
-    if(hasB01(model))result.b01Rate=backRate;
+    if(!quoteOnly&&hasB01(model))result.b01Rate=backRate;
     cachedPrices.set(model,result);
     return result;
   }
@@ -145,9 +157,11 @@ globalThis.SetKit = (() => {
     return [...rows.values()];
   }
   const dim=model=>[model.size.w,model.size.h,overallDepth(model)].map(mm).join(' × ')+' mm';
-  function csv(header,rows){
+  function csv(model,header,rows){
     const escape=v=>'"'+String(v).replaceAll('"','""')+'"';
-    return '\uFEFF'+[header,...rows].map((row,i)=>[...row,i?'R02':'Revision'].map(escape).join(',')).join('\r\n');
+    const {access,longest,holds,quoteOnly}=deliverySummary(model);
+    const context=[access+' · '+longest,quoteOnly?'Quote only · '+holds.join(' '):'For workshop review','R04'];
+    return '\uFEFF'+[header,...rows].map((row,i)=>row.concat(i?context:['Delivery','Status','Revision']).map(escape).join(',')).join('\r\n');
   }
   function partsCsv(model){
     const caps=new Set((model.b01||[]).map(site=>site.capId));
@@ -165,16 +179,16 @@ globalThis.SetKit = (() => {
         (p.kind==='shelf'||p.kind==='fixedShelf')&&'Underside '+mm(p.z-cell.z)+' mm above the bay floor.'
       ].filter(Boolean).join(' ');
     };
-    return csv(['Part ID','Part','Run','Bay','Length along grain (mm)','Width (mm)','Stock (mm)','Finish on both faces','Workshop review','Edges','Stock check'],
+    return csv(model,['Part ID','Part','Run','Bay','Length along grain (mm)','Width (mm)','Stock (mm)','Finish on both faces','Workshop review','Edges','Stock check'],
       model.panels.map(p=>[p.id,p.name,p.run===0?'Front':'Rear',p.cellId||'',p.length,p.width,p.thickness,finishName(p.finish),review(p),edgeNote,stockNote]));
   }
   function hardwareCsv(model){
-    const pricing=model.brace||hasB01(model);
+    const pricing=!deliverySummary(model).quoteOnly&&(model.brace||hasB01(model));
     const basis=f=>f.includedIn?'Included in B01 kit':f.id==='backKits'&&hasB01(model)?'Provisional '+amount(backRate)+' per back':
       f.rate===null?'Prototype · separate workshop quote':'Guide allowance';
     const rows=hardware(model).map(f=>[f.name,f.quantity,
       ...(pricing?[basis(f)]:[])]);
-    return csv(['Fitting','Quantity',...(pricing?['Pricing']:[])],rows);
+    return csv(model,['Fitting','Quantity',...(pricing?['Pricing']:[])],rows);
   }
   const stationHead=['Panel','Station','Face','U (mm)','V (mm)','Detail'];
   const stationDatum=p=>p.kind==='door'||p.backSystem==='B01'?'U from left (+X) viewed from the front run, V from bottom (+Z)':p.kind==='back'?'U from left (+X), V from bottom (+Z), centred on 6 mm edge':p.kind==='upright'?'U from front-run edge (+Y), V from panel bottom (+Z)':'U from left end (+X), V from front-run edge (+Y)';
@@ -241,7 +255,7 @@ globalThis.SetKit = (() => {
   function stationsCsv(model,stations=stationsByPanel(model)){
     const datum=new Map(model.panels.map(p=>[p.id,stationDatum(p)]));
     const scope=stationScope(model);
-    return csv([...stationHead,'Datum','Scope'],stationRows(stations).map(row=>[...row,datum.get(row[0]),scope]));
+    return csv(model,[...stationHead,'Datum','Scope'],stationRows(stations).map(row=>[...row,datum.get(row[0]),scope]));
   }
   function download(text,mime,name){
     const link=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime}));
@@ -265,6 +279,13 @@ globalThis.SetKit = (() => {
   const btn=(s,f,cls='')=>{const b=el('button',s,cls);b.type='button';b.onclick=f;return b;};
   const note=s=>el('p',s,'sk-note');
   const para=s=>el('p',s,'sk-copy');
+  function deliveryNote(model){
+    const {access,longest,holds,quoteOnly}=deliverySummary(model);
+    if(!quoteOnly)return para(access+' · '+longest);
+    const box=el('div',undefined,'sk-brace');
+    box.append(el('strong',access+' · '+longest),...holds.map(para));
+    return box;
+  }
   function table(headers,rows){
     const wrap=el('div',undefined,'sk-table-wrap'),t=el('table'),head=el('thead'),body=el('tbody'),r=el('tr');
     for(const name of headers){const h=el('th',name);h.scope='col';r.append(h);}head.append(r);
@@ -361,7 +382,7 @@ globalThis.SetKit = (() => {
   }
 
   // One viewport for both plans. The select also reaches coincident and tiny features.
-  function inspector(root,items,draw,describe,filename,headers,rows,initial=0){
+  function inspector(root,model,items,draw,describe,filename,headers,rows,initial=0){
     const tools=el('div',undefined,'sk-tools'),box=el('div',undefined,'sk-paper'),info=el('div',undefined,'sk-readout');
     const choose=el('select'),zoom=el('span'),schedule=table(['Ref',...headers],rows.map((r,i)=>[i+1,...r]));
     const expand=btn('Expand',()=>{
@@ -395,7 +416,8 @@ globalThis.SetKit = (() => {
       const svg=draw(index),{width,height}=svg.viewBox.baseVal,bounds={width,height};
 
       svg.setAttribute('width',bounds.width);
-      const head=filename+' · '+items[index]+' · '+describe(index);
+      const {access,longest,holds}=deliverySummary(model);
+      const head=[filename,items[index],describe(index),'Quotation only',access,longest,...holds].join(' · ');
       const lines=[],limit=Math.max(20,Math.floor((bounds.width-24)/7.8));
       for(const word of head.split(/\s+/)){
         if(!lines.length||lines.at(-1).length+word.length+1>limit)lines.push(word);
@@ -441,7 +463,7 @@ globalThis.SetKit = (() => {
 
   function stockView(root,model){
     const plan=layout(model);
-    if(plan.oversize.length)root.append(para(plan.oversize.length+' panels exceed the available stock and require a workshop quote.'));
+    if(plan.oversize.length)root.append(para('Incomplete layout · Oversize panels omitted ('+plan.oversize.length+').'));
     if(!plan.pages.length){root.append(note('No panels fit this sheet format.'));return;}
     const controls=el('div',undefined,'sk-line'),holder=el('div'),caption=note(''),counter=el('strong');
     const chooser=el('select');chooser.setAttribute('aria-label','Sheet and stock');
@@ -457,7 +479,7 @@ globalThis.SetKit = (() => {
       holder.replaceChildren();
       holder.append(note('Select a cut to dimension its top-left corner from the sheet edges. Grain runs left to right →'));
       const rows=sheet.cuts.map(c=>[c.id,c.label,mm(c.width),mm(c.height),mm(c.x),mm(c.y)]);
-      inspector(holder,sheet.cuts.map(c=>c.id+' · '+c.label),i=>sheetDrawing(item,i),i=>{
+      inspector(holder,model,sheet.cuts.map(c=>c.id+' · '+c.label),i=>sheetDrawing(item,i),i=>{
         const c=sheet.cuts[i];return c.id+'   ·   '+mm(c.width)+' × '+mm(c.height)+' × '+item.batch.thickness+' mm   ·   X '+mm(c.x)+' from left   ·   Y '+mm(c.y)+' from top';
       },'PLYBOX-sheet-'+(page+1),['Panel','Part','Length','Width','X','Y'],rows);
     }
@@ -549,7 +571,12 @@ globalThis.SetKit = (() => {
   }
   function exportDrawings(model){
     const views=viewsFor(model),height=Math.ceil(views.length/2)*218;
-    const svg=drawing(780,height+(model.brace||hasB01(model)?42:0),'PLYBOX R02 construction set dimensioned drawings · '+dim(model));
+    const {access,longest,holds}=deliverySummary(model);
+    const footer=['R04 · Quotation only · '+access+' · '+longest,...holds];
+    const lines=footer.flatMap(text=>text.match(/.{1,100}(?:\s+|$)/g));
+    const start=height+(model.brace||hasB01(model)?42:0);
+    const svg=drawing(780,start+lines.length*18+8,'PLYBOX R04 construction set dimensioned drawings · '+dim(model));
+    lines.forEach((text,i)=>svg.append(label(390,start+14+18*i,text.trim(),{fill:accent})));
     views.forEach((view,i)=>{
       const box=project(model,view),x=(i%2)*390,y=Math.floor(i/2)*218;
       svg.append(label(x+195,y+15,viewTitle(model,view),{'font-weight':650,'font-size':14}));
@@ -566,7 +593,7 @@ globalThis.SetKit = (() => {
     brace:['C04 cable X · prototype','Four identical steel corners carry two adjustable 3 mm cables across the open back. Each plate sits 3 mm inside the rear edge. Short collars on one diagonal and tall collars on the other separate the wires by 1.5 mm at the crossing. A screw in each folded return leaves the outside faces clear. The frame connectors stay in place.'],
     blind:['Frame corner','The upright meets a horizontal panel. Trial a Cabineo 8 M6 body and matching insert in 18 mm finished stock. Check the remaining ply beneath a blind bore and test tool access.'],
     through:['Stacked uprights','An upright on each side of a shared horizontal meets the same centreline. Trial the two-sided station before specifying the machining.'],
-    seam:['Panel seam','Two horizontal blanks meet above the upright. Confirm the bearing and seam fitting on a physical sample.'],
+    seam:['Panel seam · unvalidated','These two panel ends share one upright. The standard connector is omitted at the split. The workshop must develop and test a joint that secures both ends.'],
     back:['Pin-mounted back · trial','Each back serves one opening. Test the edge bores and release slots on offcuts before machining a thin back. Check the sockets and removal clearance on a sample.'],
     b01:['B01 removable back · trial','Four small steel angles hold the panel inside the frame. A 5 mm recess keeps the low-profile screw heads inside the rear edge. Undo the four M4 screws from behind to remove the back. Leave the angles in place.'],
     door:['Inset door','Trial unsprung hinges and a matching magnetic push latch. The standard door sits 5 mm back with a 3 mm gap around it. Check the catch, hinge swing and shelf removal on a sample.'],
@@ -670,7 +697,7 @@ globalThis.SetKit = (() => {
       const info=braceSummary(model),inspect=btn('Inspect the C04 corner ↗',()=>enlarge('brace',inspect));
       inspect.setAttribute('aria-haspopup','dialog');info.append(inspect);root.append(info);
     }
-    root.append(el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity ])),...(hasB01(model)?[note(backQuote)]:[]),...(f.runnerPairs?[runnerInfo(model)]:[]),actions,el('h3','Joint details'),note('Reference details for 18 mm ply. Select a drawing to enlarge it. The schedule above lists the fittings in your design.'),grid);
+    root.append(el('h3','Fittings for this design'),table(['Fitting','Quantity'],hardware(model).map(f=>[f.name,f.quantity ])),...(hasB01(model)&&estimate(model).total!==null?[note(backQuote)]:[]),...(f.runnerPairs?[runnerInfo(model)]:[]),actions,el('h3','Joint details'),note('Reference details for 18 mm ply. Select a drawing to enlarge it. The schedule above lists the fittings in your design.'),grid);
   }
   function drillingView(root,model){
     const allStations=stationsByPanel(model);
@@ -686,7 +713,7 @@ globalThis.SetKit = (() => {
       const points=allStations.get(p.id).filter(pt=>!face.value||pt.face===face.value||pt.v===null).sort((a,b)=>Number(a.v===null)-Number(b.v===null));
       const rows=points.map(s=>[s.id,s.face,mm(s.u),s.v===null?'—':mm(s.v),s.label]);
       holder.replaceChildren(note(stationDatum(p)+' · Same orientation for both faces.'+(points.some(pt=>pt.v===null)?' Dashed lines mark upright centres.':'')+(points.some(pt=>pt.spare)?' Hollow circles mark spare shelf positions.':'')));
-      inspector(holder,points.map(s=>s.id+' · '+s.face+' · '+mm(s.u)+' / '+(s.v===null?'—':mm(s.v))),i=>drillDrawing(p,points,i),i=>{
+      inspector(holder,model,points.map(s=>s.id+' · '+s.face+' · '+mm(s.u)+' / '+(s.v===null?'—':mm(s.v))),i=>drillDrawing(p,points,i),i=>{
         const s=points[i];return s.face+'   ·   U '+mm(s.u)+(s.v===null?'':'   ·   V '+mm(s.v))+' mm   ·   '+s.label+(model.brace?' · C04 holes excluded':'');
       },'PLYBOX-'+p.id.replaceAll(':','-'),stationHead.slice(1),rows,Math.max(0,points.findIndex(pt=>pt.v!==null)));
     }
@@ -702,6 +729,8 @@ globalThis.SetKit = (() => {
   }
 
   function buildSteps(model){
+    if(deliverySummary(model).quoteOnly)return [['Hold assembly for workshop review',()=>true,
+      'Quotation only. Resolve the panel layout, fixings and bracing with the workshop before assembly.']];
     const steps=[
       ['Lay out the bases',p=>p.kind==='horizontal'&&p.level===0,'Match each base panel to its run and mark the upright centrelines.'+
         (model.feet.length?' Fit the inserts from the underside and bolt on the rubber feet before standing the base on the floor.':'')],
@@ -722,6 +751,10 @@ globalThis.SetKit = (() => {
   function sequenceView(root,model){
     const steps=buildSteps(model);
     if(!steps.length)return;
+    if(deliverySummary(model).quoteOnly){
+      root.append(el('h3',steps[0][0]),para(steps[0][2]),drawings(model));
+      return;
+    }
     let step=0;const ctrl=el('div',undefined,'sk-line'),counter=el('strong'),actions=el('div',undefined,'sk-buttons'),holder=el('div');
     const previous=btn('Previous',()=>{step--;refresh();}),next=btn('Next',()=>{step++;refresh();});
     actions.append(previous,next);ctrl.append(counter,actions);counter.setAttribute('aria-live','polite');
@@ -752,12 +785,12 @@ globalThis.SetKit = (() => {
       if(k<0)return;e.preventDefault();activate(k);controls[k].focus();};
     container.append(tabs,content);activate(0);
   }
-  function spec(root,model,config){
+  function spec(root,model,config,workshop=false){
     if(model.brace)root.append(braceSummary(model));
     root.append(para(model.feet.length?'The overall height includes '+mm(model.feet[0].height)+' mm of ground clearance on '+model.feet.length+' rubber feet.':'The base sits directly on the floor.'),
       el('h3','Dimensioned drawings'),drawings(model),el('h3','Panel schedule'),
       table(['Component','Along grain × width','Stock','Finish','Qty'],groups(model).map(({part:p,qty})=>[p.name,mm(p.length)+' × '+mm(p.width)+' mm',p.thickness+' mm',finishName(p.finish),qty])),
-      note('R02 · Dimensions in millimetres. The workshop will verify the hardware and finished stock before manufacture.'));
+      note('R04 · Dimensions in millimetres. The workshop will verify the hardware and finished stock before manufacture.'));
     const levels=new Map();
     for(const p of model.panels)if(p.kind==='shelf'||p.kind==='fixedShelf'){
       if(!levels.has(p.cellId))levels.set(p.cellId,[]);
@@ -772,28 +805,41 @@ globalThis.SetKit = (() => {
       ])),note('Hinge sides are shown as you face the door. The runner axis is measured from the inside base.'));
     }
     root.append(el('h3','Fittings'),table(['Fitting','Qty'],hardware(model).map(f=>[f.name,f.quantity])));
-    if(hasB01(model))root.append(note(backQuote));
-    if(model.reviewNotes?.length){const list=el('ul',undefined,'sk-review');for(const text of model.reviewNotes)list.append(el('li',text));
+    if(!workshop&&hasB01(model)&&estimate(model).total!==null)root.append(note(backQuote));
+    const review=model.reviewNotes.filter(text=>!model.delivery.holds.includes(text));
+    if(review.length){const list=el('ul',undefined,'sk-review');for(const text of review)list.append(el('li',text));
       root.append(el('h3','Workshop review'),list);}
   }
-  function printSpec(model,config,workshop=false){
+  function printSpec(model,config,workshop=false,v=null){
     document.querySelector('#set-kit-print')?.remove();
     const page=el('article',undefined,'sk-print');page.id='set-kit-print';
-    page.append(el('div','PLYBOX · Construction Set · R02','sk-print-brand'),el('h1',config.name||'Construction set'),el('p',(workshop?'Workshop review pack':'Design specification')+' · '+dim(model)+' overall (W × H × D)'),
-      el('p',(model.cells.length)+' bays · '+model.panels.length+' panels · guide price '+amount(estimate(model).total)+' before delivery'+(model.brace?' · excludes C04 brace':'')));
-    spec(page,model,config);
+    const price=workshop?null:estimate(model).total;
+    const status=workshop?(v?.experimental?'Experimental · ':'')+'Nominal design · Quotation only · No CNC release':price===null?'Quote only · Workshop review required':
+      'Guide price '+amount(price)+' before delivery'+(model.brace?' · excludes C04 brace':'');
+    page.append(el('div','PLYBOX · Construction Set · R04','sk-print-brand'),el('h1',config.name||'Construction set'),el('p',(workshop?'Workshop review pack':'Design specification')+' · '+dim(model)+' overall (W × H × D)'),
+      el('p',model.cells.length+' bays · '+model.panels.length+' panels · '+status),deliveryNote(model));
+    if(v)page.append(el('b',v.jobId+' / Issue '+v.revision+' / '+v.ref),...v.holds.filter(s=>!model.reviewNotes.includes(s)).map(note));
+    spec(page,model,config,workshop);
     if(workshop){
       const stages=el('ol');for(const [title,,detail] of buildSteps(model)){const stage=el('li');stage.append(el('b',title+' '),document.createTextNode(detail));stages.append(stage);}
-      const sheets=layout(model).pages;
+      const plan=v?v.plan:layout(model);
       page.append(el('h3','Stock and finish'),para(stockNote+' '+edgeNote),
         note('For quotation and fit review only. Check blind bore depth, tool point and face clearance on an offcut. Stagger opposing shelf holes. Approve a finished sample before CNC release.'),
         note('Test stability and wall restraint separately. Give thin backs no structural role. Test larger frames, depth links and split joints before extending the range.'),
-        el('h3','Build sequence'),stages,el('h3','Cutting layouts'),note('2440 × 1220 mm stock · 10 mm trim · 4 mm kerf. Grain runs along the long edge.'));
+        el('h3','Build sequence'),stages,el('h3','Cutting layouts'),note(v?[v.plan.length,'×',v.plan.width,'mm · trim',v.plan.trim,'mm · kerf',v.plan.kerf,'mm · one full kit ·',v.measured?'proposed blanks':'nominal blanks'].join(' '):'2440 × 1220 mm stock · 10 mm trim · 4 mm kerf. Grain runs along the long edge.'));
+      if(plan.oversize.length)page.append(el('strong','Incomplete layout · Oversize panels omitted ('+plan.oversize.length+').'));
       const cuts=el('div',undefined,'sk-cut-print');
-      sheets.forEach(({batch,sheet,i},index)=>cuts.append(figure('Sheet '+(index+1)+' · '+finishName(batch.material)+' · '+batch.thickness+' mm',sheetDrawing({batch,sheet,i}))));
-      page.append(cuts,el('h3','Joint and fitting stations'),note('For horizontals, U is from the left end and V is from the front-run edge. For uprights, U is from the front-run edge and V is from the panel bottom. For doors and backs, measure U from the left facing the front run and V from the bottom.'),
+      if(v)plan.sheets.forEach((s,i)=>cuts.append(v.drawSheet(s,i)));
+      else plan.pages.forEach(({batch,sheet,i},index)=>cuts.append(figure('Sheet '+(index+1)+' · '+finishName(batch.material)+' · '+batch.thickness+' mm',sheetDrawing({batch,sheet,i}))));
+      page.append(cuts,el('h3','Joint and fitting stations · nominal'),note('For horizontals, U is from the left end and V is from the front-run edge. For uprights, U is from the front-run edge and V is from the panel bottom. For doors and backs, measure U from the left facing the front run and V from the bottom.'),
         note(stationScope(model)),
         table(stationHead,stationRows(stationsByPanel(model))));
+    }
+    if(v){
+      page.append(el('h3',v.measured?'Proposed measured blanks · mm':'Nominal blanks · mm'),
+        note(v.jobId+' / Issue '+v.revision+' · Nominal drilling requires a separate check against the finished stock.'),
+        table(['Mark','Position','Pattern','Along','Across','Gauge','Lot'],v.rows.map(r=>[r.id,r.slot,r.pattern,r.length,r.width,r.measured??r.thickness,r.lot])),
+        el('h3','Feature review · nominal only'),table(['Mark','Face','U','V','Feature','Ø','Depth','State'],v.manifest.features.map(f=>[f.part,f.face,f.u,f.v,f.label,f.diameter??'—',f.depth??'—',f.status+' '+(f.state||'')])));
     }
     document.body.append(page);document.documentElement.classList.add('sk-printing');
     const clear=()=>{document.documentElement.classList.remove('sk-printing');page.remove();};
@@ -808,10 +854,11 @@ globalThis.SetKit = (() => {
     title.id='sk-title';heading.append(el('small',config.name||'Construction set'),title);
     const close=btn('×',()=>dialog.close(),'sk-close');close.setAttribute('aria-label','Close');header.append(heading,close);
     const body=el('div',undefined,'sk-body'),stats=el('div',undefined,'sk-stats'),price=estimate(model);
-    for(const [value,key] of [[model.cells.length,'Bays'],[model.panels.length,'Panels'],[amount(price.total),model.brace?'Guide excludes brace':'Guide price']]){
+    if(type==='estimate'&&price.total===null)title.textContent='Workshop quote';
+    for(const [value,key] of [[model.cells.length,'Bays'],[model.panels.length,'Panels'],[amount(price.total),price.total===null?'Workshop review':model.brace?'Guide excludes brace':'Guide price']]){
       const cell=el('div');cell.append(el('strong',String(value)),el('small',key));stats.append(cell);
     }
-    body.append(stats);
+    body.append(stats,deliveryNote(model));
     if(type==='kit')nav(body,[['Sheet layout',n=>stockView(n,model)],['Joints & hardware',n=>jointView(n,model,config)],['Drilling map',n=>drillingView(n,model)],['Build sequence',n=>sequenceView(n,model)]]);
     if(type==='spec'){
       const actions=el('div',undefined,'sk-buttons');
@@ -822,13 +869,13 @@ globalThis.SetKit = (() => {
     if(type==='estimate'){
       body.append(figure(model.brace?'Cable side':'Front elevation',project(model,model.brace?braceView(model):'Front')),para(dim(model)+' overall (W × H × D)'),finishStats(model));
       if(model.brace)body.append(braceSummary(model));
-      if(hasB01(model))body.append(note(backQuote));
-      body.append(para(price.oversize?'The workshop will review the oversized panels before pricing.':model.brace?'The guide covers the panels, finishes and standard fittings before delivery.':'Your guide price covers the cut panels, laminate finishes and fittings shown in this design. Delivery is quoted separately.'),
+      if(hasB01(model)&&price.total!==null)body.append(note(backQuote));
+      body.append(para(price.total===null?'The workshop will review this design before quoting for the kit and delivery.':model.brace?'The guide covers the panels, finishes and standard fittings before delivery.':'Your guide price covers the cut panels, laminate finishes and fittings shown in this design. Delivery is quoted separately.'),
         btn('Prepare quote enquiry',()=>{dialog.close();SetEnquiry.show(model,config,price);},'sk-primary'));
     }
     frame.append(header,body);dialog.append(frame);(document.fullscreenElement||document.body).append(dialog);
     dialog.addEventListener('close',()=>{dialog.remove();if(backFocus?.isConnected&&!document.querySelector('dialog[open]'))backFocus.focus?.({preventScroll:true});},{once:true});
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();
   }
-  return {estimate,show,layout,partsCsv,stationsCsv,hardware,hardwareCsv};
+  return {estimate,deliverySummary,show,layout,partsCsv,stationsCsv,hardware,hardwareCsv,stationsByPanel,project,buildSteps,printSpec,table};
 })();

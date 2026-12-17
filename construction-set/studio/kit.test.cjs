@@ -6,6 +6,7 @@ require('../pricing.js');
 const modelApi=require('./model.js');
 require('./detail.js');
 require('./kit.js');
+require('./enquiry.js');
 const make=(extra={})=>modelApi.build({heights:[[2,1],[1,0]],thickness:18,backs:['0:0:1'],frameFinish:'birch',...extra});
 
 test('guide price follows the chosen panels, stock, hardware and finishes',()=>{
@@ -40,10 +41,54 @@ test('every stock layout uses the exact parts, finish and gauge of the model',()
 });
 
 test('large multi-run layout retains every shared panel in quote and sheet count',()=>{
-  const full=Array(10).fill(10),m=make({heights:[full,full],frameFinish:'chalk'});
+  const full=Array(10).fill(10),m=make({heights:[full,full],frameFinish:'chalk',customSize:true,moduleSize:{w:250}});
   assert.equal(m.cells.length,200);assert.ok(Number.isFinite(SetKit.estimate(m).total));
   const pages=SetKit.layout(m).pages;
   assert.equal(pages.reduce((count,{sheet})=>count+sheet.cuts.length,0),m.panels.length);
+});
+
+test('restricted access is reported with actual longest panel, independent of seam pricing',()=>{
+  const config={heights:[[2,2,2,2],[]],backs:[],restrictedAccess:true};
+  const whole=make(config),base=SetKit.estimate(whole);
+  assert.equal(base.total,1240);
+  assert.equal(base.total,SetKit.estimate(make({...config,restrictedAccess:false})).total);
+  assert.match(SetEnquiry.designSummary(whole,config,base).delivery,/Restricted access.*1,530 mm/);
+  assert.match(SetKit.deliverySummary(make()).access,/No access restrictions reported/);
+  for(const [edit,longest] of [[{seams:{middle:'perBay'}},'1,530'],[{seam:'leftPair'},'765'],[{seam:'perBay'},'396']]){
+    const cfg={...config,...edit},m=make(cfg),price=SetKit.estimate(m);
+    assert.equal(price.total,null);
+    assert.equal(price.oversize,false);
+    assert.ok(m.fittings.seamKits>0);
+    assert.ok(!SetKit.hardware(m).some(f=>f.id==='seamKits'));
+    assert.deepEqual(SetKit.buildSteps(m).map(([title])=>title),['Hold assembly for workshop review']);
+    const summary=SetEnquiry.designSummary(m,cfg,base); // stale guide must not override a hold
+    assert.match(summary.price,/Quote only/);
+    assert.ok(summary.review.includes(m.fittings.seamKits+' horizontal'));
+    assert.ok(summary.delivery.includes('Longest panel '+longest+' mm'));
+    for(const fn of [SetKit.partsCsv,SetKit.hardwareCsv,SetKit.stationsCsv]){
+      const csv=fn(m);
+      assert.ok(csv.includes(summary.delivery));
+      assert.match(csv,/Quote only.*horizontal/);
+      assert.doesNotMatch(csv,/Panel seam fitting set|£6/);
+    }
+  }
+});
+
+test('overlength and legacy split designs both need review, including when C04 was requested',()=>{
+  const cfg={heights:[Array(10).fill(10),Array(10).fill(10)],brace:'C04',frameFinish:'chalk'};
+  for(const config of [cfg,modelApi.readSaved(cfg)]){
+    const m=make(config),plan=SetKit.layout(m),quote=SetKit.estimate(m);
+    assert.equal(m.cells.length,200);
+    assert.equal(quote.total,null);
+    assert.equal(plan.oversize.length,config===cfg?22:0);
+    assert.equal(plan.pages.reduce((n,p)=>n+p.sheet.cuts.length,plan.oversize.length),m.panels.length);
+    const summary=SetEnquiry.designSummary(m,config,quote);
+    assert.match(summary.price,/Quote only/);
+    assert.match(summary.review,/C04 is inactive/);
+    assert.match(summary.review,config===cfg?/2420/:/Original sheet splits/);
+    assert.doesNotMatch(summary.items,/cable X prototype/);
+    assert.equal(quote.oversize,config===cfg);
+  }
 });
 
 test('feet and stationary drawer covers reach the quote, cut list and face-specific station export',()=>{
@@ -120,10 +165,18 @@ test('C04 hardware is quoted separately and stays out of sheet layout and drilli
   }
 });
 
-test('C04 is absent from schedules for unbraced and incompatible backed configurations',()=>{
+test('C04 has no fittings or machining for unbraced or incompatible backed configurations',()=>{
   for(const m of [make({heights:[[1,1]],backs:[]}),make({heights:[[1,1]],backs:['0:0:0'],brace:'C04'})]){
     assert.ok(!SetKit.estimate(m).quoteBrace);
-    for(const fn of [SetKit.partsCsv,SetKit.hardwareCsv,SetKit.stationsCsv])assert.doesNotMatch(fn(m),/C04/);
+    for(const fn of [SetKit.partsCsv,SetKit.hardwareCsv,SetKit.stationsCsv]){
+      const csv=fn(m);
+      for(const row of csv.split('\r\n').slice(1))assert.doesNotMatch(row.split('","').slice(0,-2).join(' '),/C04/);
+      if(m.counts.backs){
+        assert.equal(SetKit.estimate(m).total,null);
+        assert.match(csv,/Quote only.*C04 is inactive/);
+        assert.doesNotMatch(csv,/£8|Guide allowance/);
+      }else assert.doesNotMatch(csv,/C04/);
+    }
   }
 });
 

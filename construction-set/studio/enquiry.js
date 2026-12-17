@@ -2,7 +2,7 @@
 globalThis.SetEnquiry = (() => {
   'use strict';
   // Quotation revision is independent of the portable-design format and CS2 ID.
-  const revision = 'R02';
+  const revision = 'R04';
   const contact = 'https://plybox.xyz/#contact';
   const limit = 16384; // Maximum message length on the first-party contact form.
   const gbp = new Intl.NumberFormat('en-GB', {style:'currency', currency:'GBP', maximumFractionDigits:0});
@@ -57,10 +57,12 @@ globalThis.SetEnquiry = (() => {
       [counts.backs, 'removable back']
     ];
     const footCount = model.feet.length, brace=model.brace;
-    const price=Number.isFinite(estimate?.total) ? gbp.format(estimate.total) + ' before delivery' : 'Workshop quote required';
+    const {access,longest,holds,quoteOnly}=SetKit.deliverySummary(model);
+    const priced=!quoteOnly && Number.isFinite(estimate?.total);
+    const price=priced ? gbp.format(estimate.total) + ' before delivery' : 'Quote only · Workshop review required';
     const fittings=[];
     if (model.b01?.length) {
-      const allowance=Number.isFinite(estimate?.total) && Number.isFinite(estimate.b01Rate)
+      const allowance=priced && Number.isFinite(estimate.b01Rate)
         ? 'Guide includes a provisional '+gbp.format(estimate.b01Rate)+' per back.'
         : 'Confirm the fitting cost.';
       fittings.push('B01 · '+model.b01.length+' rear angles. '+allowance);
@@ -71,7 +73,10 @@ globalThis.SetEnquiry = (() => {
     return {
       shelves:shelfLevels(model.cells),
       fittings:fittings.join(' '),
-      price: brace ? price + ' · excludes C04, please quote separately' : price,
+      delivery:access+' · '+longest,
+      review:holds.join(' '),
+      priceLabel:priced?'Guide price':'Pricing',
+      price: brace && priced ? price + ' · excludes C04, please quote separately' : price,
       size: [model.size.w, model.size.h, brace?.installedDepth??model.size.d].map(n => mm.format(n)).join(' × ') + ' mm (W × H × D)' +
         (brace?' including '+brace.rearAllowance+' mm rear pads':''),
       items: items.filter(([n]) => n > 0)
@@ -109,7 +114,9 @@ globalThis.SetEnquiry = (() => {
     const pairs = [['Design',title], ['Overall size',summary.size], ['Base',summary.base], ['Configuration',summary.items]];
     if (summary.shelves) pairs.push(['Shelf levels',summary.shelves]);
     if (summary.fittings) pairs.push(['Fittings',summary.fittings]);
-    pairs.push(['Guide price',summary.price]);
+    pairs.push(['Delivery',summary.delivery]);
+    if(summary.review)pairs.push(['Review',summary.review]);
+    pairs.push([summary.priceLabel,summary.price]);
     for (const [label,value] of pairs) {
       const pair = el('div'); pair.append(el('dt',label),el('dd',value)); detail.append(pair);
     }
@@ -139,8 +146,9 @@ globalThis.SetEnquiry = (() => {
     const initial = [
       'PLYBOX Construction Set quote request · '+revision, 'Design reference: '+ref, 'Design: '+title,
       'Overall size: '+summary.size, 'Base: '+summary.base, 'Configuration: '+summary.items, 'Panels: '+summary.stock,
-      'Panel finishes: '+summary.finish, 'Guide price: '+summary.price
+      'Panel finishes: '+summary.finish, 'Delivery: '+summary.delivery, summary.priceLabel+': '+summary.price
     ];
+    if (summary.review) initial.push('Workshop review: '+summary.review);
     if (summary.shelves) initial.push('Shelf levels · '+summary.shelves);
     if (summary.fittings) initial.push(summary.fittings);
     let designCode = '';
@@ -191,5 +199,5 @@ globalThis.SetEnquiry = (() => {
       .catch(() => { designCode = ''; })
       .finally(() => { message(); prepare.disabled=false; });
   }
-  return {show,designSummary};
+  return {show,designSummary,designId};
 })();

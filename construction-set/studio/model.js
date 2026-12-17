@@ -69,7 +69,7 @@
       braceLimit='Make the grid rectangular with all columns the same height.';
     else if(thickness!==18 || moduleSize.w!==396 || moduleSize.h!==432 || moduleSize.d!==396)
       braceLimit='Choose standard modules and 18 mm plywood for this prototype.';
-    else if(fittings.seamKits)braceLimit='Use continuous horizontal panels that fit one sheet length.';
+    else if(size.w>maxBlankLength || fittings.seamKits)braceLimit='Use continuous horizontal panels that fit one sheet length.';
     else if(cells.some(c=>endBay(c) && (c.tier===0 || c.tier===tiers-1) && c.front==='drawer'))
       braceLimit='Keep drawers out of the four corner bays to leave room for the folded brackets.';
     if(cfg.brace!=='C04' || counts.backs || braceLimit)return {brace:null,braceLimit};
@@ -135,7 +135,7 @@
       return p;
     }
 
-    let stockSplice=false, shelvesLimited=false;
+    let legacySplit=false, shelvesLimited=false;
     for (let run=0;run<2;run++) {
       const row=heights[run], y=yAt(run);
       for (let level=0;level<=Math.max(...row);level++) {
@@ -154,8 +154,12 @@
             if (pattern==='leftPair') target=Math.min(end,a+2);
             // When an odd number of bays is left, put the single bay to the left of the pairs.
             if (pattern==='rightPair') target=Math.min(end,a+((end-a)%2?1:2));
-            while (b<target && edge(b+1)-edge(a)<=maxBlankLength) b++;
-            if (b<target) stockSplice=true;
+            // Only reproduce implicit splits from a saved, pre-R04 design.
+            // Never substitute an unverified joint to make a new layout fit.
+            if (cfg.panelRule==='legacy') {
+              while (b<target && edge(b+1)-edge(a)<=maxBlankLength) b++;
+              if (b<target) legacySplit=true;
+            } else b=target;
             const length=round(edge(b)-edge(a));
             const id='H-'+run+'-'+level+(a?'-'+a:'');
             const cap=panel(id,'horizontal','Horizontal panel',[edge(a),y,z],[length,d,thickness],
@@ -318,8 +322,14 @@
     counts.structural=counts.uprights+counts.shortHorizontals+counts.longHorizontals;
     counts.squares=panels.filter(p=>(p.kind==='horizontal'||p.kind==='upright') && p.length===p.width).length;
     counts.longs=counts.longHorizontals;
-    if (stockSplice) reviewNotes.push('Long runs divide over shared uprights to fit the 2420 mm usable sheet length.');
-    if (fittings.seamKits) reviewNotes.push('Panel edges meet over the centre of each shared upright. Confirm the separate seam joint before manufacture.');
+    const restrictedAccess=cfg.restrictedAccess===true;
+    const longest=panels.reduce((v,p)=>Math.max(v,p.length,p.width),0);
+    const oversize=panels.some(p=>p.length>maxBlankLength || p.width>1200);
+    const holds=[];
+    if (oversize) holds.push('A panel exceeds the usable 2420 × 1200 mm sheet. Review stock or separate units before quoting. No automatic cut has been added.');
+    if (fittings.seamKits) holds.push((legacySplit?'Original sheet splits retained. ':'')+
+      fittings.seamKits+' horizontal '+(fittings.seamKits===1?'seam needs':'seams need')+' a separate, tested fixing. Confirm appearance, support and price before manufacture.');
+    if (restrictedAccess) reviewNotes.push('Restricted delivery access. Confirm packed dimensions and route with the customer.');
     if (b01.length) reviewNotes.push('B01 trial. Check four angles per back, rear screw access, a 5 mm recess and 1 mm perimeter gaps. Test for rotation and rattle.');
     else if (counts.backs) reviewNotes.push('The 6 mm removable back and its 1 mm perimeter clearance are provisional until a catch is tried in the finished stock.');
     if (counts.drawers) reviewNotes.push(standardBay
@@ -336,12 +346,23 @@
     if (thickness!==18) reviewNotes.push('Check connector embedment in the selected core before machining.');
     const size=panels.reduce((v,p)=>({w:Math.max(v.w,round(p.x+p.w)),h:Math.max(v.h,round(p.z+p.h)),d:Math.max(v.d,round(p.y+p.d))}),{w:0,h:0,d:0});
     const {brace,braceLimit}=rearBracing(cfg,{size,runs,heights,cells,tiers,thickness,moduleSize,fittings,feetHeight,counts});
-    if(brace)reviewNotes.push('C04 cable X prototype. Quote separately. Move the marked corner uprights when extending. Verify fixings, cable lengths, wall clearance and stability on the assembled frame before manufacture.');
-    else if(cfg.brace==='C04')reviewNotes.push('C04 is inactive. '+(braceLimit||'Remove every back panel to fit the cable X.'));
-    return {heights,thickness,moduleSize,brace,braceLimit,blank:standard,pitchX,pitchZ,widthClear,heightClear,longLength:round(2*w-thickness),
+    if(brace)reviewNotes.push('C04 cable X prototype. Quote separately. Retain the lower uprights in the two-bay trial. Check socket patterns before extending. Verify fixings, cable lengths, wall clearance and stability on the assembled frame before manufacture.');
+    const braceConflict=cfg.brace==='C04' && !brace;
+    if (braceConflict) holds.push('C04 is inactive. '+(braceLimit||'The back panels occupy the cable space.')+' Review stability and restraint before quoting.');
+    reviewNotes.unshift(...holds);
+    const delivery={longest,oversize,legacySplit,braceConflict,review:holds.length>0,holds};
+    return {restrictedAccess,delivery,heights,thickness,moduleSize,brace,braceLimit,blank:standard,pitchX,pitchZ,widthClear,heightClear,longLength:round(2*w-thickness),
       columns,tiers,runs,panels,cells,nodes,depthConnections,feetHeight,feet,shelfSupports,shelfBores,b01,cuts:[...cutsBySpec.values()],fittings,counts,size,warnings,reviewNotes};
   }
-  const api={build,maxColumns,maxTiers,nominalThicknesses,finishIds,limits};
+  // A v2 design saved before R04 may have per-piece finishes on automatic
+  // divisions. Preserve its physical panel IDs on reopen, without changing
+  // the behaviour of new jobs or normal-length older designs.
+  function readSaved(d) {
+    if(d.panelRule===undefined && build(d).delivery.oversize)
+      return {...d,panelRule:'legacy'};
+    return d;
+  }
+  const api={build,readSaved,maxBlankLength,maxColumns,maxTiers,nominalThicknesses,finishIds,limits};
   if (scope) scope.SetModel=api;
   if (typeof module!=='undefined' && module.exports) module.exports=api;
 })(typeof window==='undefined'?null:window);

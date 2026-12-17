@@ -11,7 +11,7 @@ function checkGeometry(m,checkPairs=true) {
   assert.equal(m.fittings.bodies,m.fittings.blinds+2*m.fittings.through);
   for (const p of m.panels) {
     assert(p.w>0 && p.d>0 && p.h>0 && Math.min(p.x,p.y,p.z)>=0, p.id);
-    assert(p.length>0 && p.length<=2420 && p.width<=1200 && p.thickness>0,p.id);
+    assert(p.length>0 && (p.length<=2420 || (m.delivery.oversize && m.delivery.review)) && p.width<=1200 && p.thickness>0,p.id);
     assert.deepEqual([p.w,p.d,p.h].sort((a,b)=>a-b),[p.width,p.length,p.thickness].sort((a,b)=>a-b),p.id);
   }
   if (!checkPairs) return;
@@ -137,7 +137,13 @@ const assembly=build({heights:[elevation,elevation],backs,bays,thickness:18});
 assert.deepEqual(assembly.size,{w:3798,h:4178,d:792});
 assert.equal(assembly.counts.cells,200);assert.equal(assembly.counts.uprights,220);
 assert.equal(assembly.counts.shelves,400);assert.equal(assembly.fittings.depthSeams,110);
-assert(assembly.reviewNotes.some(s=>s.includes('2420')));assert.equal(assembly.fittings.seamKits,22);
+assert(assembly.reviewNotes.some(s=>s.includes('2420')));assert.equal(assembly.fittings.seamKits,0);
+assert.equal(assembly.delivery.longest,3798);
+assert.equal(assembly.delivery.review,true);
+const oldAssembly=build({heights:[elevation,elevation],backs,bays,thickness:18,panelRule:'legacy'});
+assert.equal(oldAssembly.fittings.seamKits,22);
+assert.ok(oldAssembly.delivery.legacySplit && oldAssembly.delivery.review);
+checkGeometry(oldAssembly,false);
 checkGeometry(assembly,false);
 console.log('Construction Set model passed grid, seam, stock, thickness, bidirectional fitting and 200-bay tests.');
 
@@ -286,4 +292,34 @@ test('Unsupported C04 layouts never retain active hardware',()=>{
     assert(m.reviewNotes.some(n=>n.includes('inactive')));
     if (change.backs) assert.equal(m.counts.backs,1);
   }
+});
+
+test('Continuous panels are held intact at the stock limit and C04 recovers',()=>{
+  const cfg={heights:[Array(6).fill(1),[]],brace:'C04',restrictedAccess:true};
+  const ok=build(cfg);
+  assert.equal(ok.delivery.longest,2286);
+  assert.ok(ok.brace && ok.restrictedAccess && !ok.delivery.review);
+  cfg.heights[0].push(1);
+  const long=build(cfg);
+  assert.equal(long.delivery.longest,2664);
+  assert.equal(long.fittings.seamKits,0);
+  assert.ok(long.delivery.braceConflict && long.delivery.oversize && !long.brace);
+  assert.equal(long.delivery.holds.length,2);
+  assert.ok(long.delivery.holds.every(h=>long.reviewNotes.includes(h)));
+  cfg.heights[0].pop();
+  assert.ok(build(cfg).brace);
+});
+test('Legacy and new seven-bay snapshots retain distinct geometry and finishes',()=>{
+  const {readSaved}=require('./model');
+  const d={heights:[Array(7).fill(1),[]],finishes:{'H-0-1-6':'ember'}};
+  const prior=build(readSaved(d));
+  assert.equal(prior.panels.find(p=>p.id==='H-0-1-6').finish,'ember');
+  assert.equal(prior.delivery.longest,2277);
+  assert.ok(prior.delivery.review && prior.delivery.legacySplit);
+  assert.equal(build(readSaved({...d,panelRule:'review'})).delivery.longest,2664);
+  const byLevel=build({heights:[[2,2,2,2],[]],seams:{middle:'perBay'},brace:'C04'});
+  assert.equal(byLevel.delivery.longest,1530);
+  assert.ok(byLevel.delivery.review && byLevel.delivery.braceConflict);
+  assert.equal(byLevel.fittings.seamKits,3);
+  assert.equal(build({heights:[[1,1]],seam:'perBay'}).delivery.longest,396);
 });

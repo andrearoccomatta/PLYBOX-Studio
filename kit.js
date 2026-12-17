@@ -6,22 +6,44 @@ globalThis.PlyKit = (() => {
 
   // Each placement splits one waste rectangle with straight saw cuts. Neither
   // the panel grain nor the width of the saw cut changes between trials.
-  function layOut(panels, sawKerf, split, firstFit) {
-    const sheets=[], slots=[];
+  function layOut(panels, sawKerf, split, firstFit, stock) {
+    const sheets=[], slots=[],oversize=[];
+    const epsilon=stock?1e-8:0;
     const minWidth=panels.reduce((n,p)=>Math.min(n,p.width),Infinity);
     const minHeight=panels.reduce((n,p)=>Math.min(n,p.height),Infinity);
     function remainder(sheet,x,y,w,h) {
-      if(w<=0 || h<=0)return;
+      if(w<=epsilon || h<=epsilon)return;
       const rect={x,y,w,h,sheet};
       sheet.free.add(rect);
-      if(w>=minWidth && h>=minHeight)slots.push(rect);
+      if(w+epsilon>=minWidth && h+epsilon>=minHeight)slots.push(rect);
     }
+    // The optional workshop record follows the retained edge of each split.
+    function open(length,width,t,remnantId){
+      const sheet={cuts:[],free:new Set(),sawCuts:t?4:0,used:0};
+      if(stock){
+        Object.assign(sheet,{length,width,trim:t,operations:[]});
+        if(remnantId!==undefined)sheet.remnantId=remnantId;
+        if(t){
+          record(sheet,'trim',0,t,length,t);
+          record(sheet,'trim',0,width-t,length,width-t);
+          record(sheet,'trim',t,t,t,width-t);
+          record(sheet,'trim',length-t,t,length-t,width-t);
+        }
+      }
+      sheets.push(sheet);
+      remainder(sheet,t,t,length-2*t,width-2*t);
+    }
+    function record(sheet,type,x,y,x2,y2,panel){
+      sheet.operations.push({type,x,y,x2,y2,length:x2-x+y2-y,
+        ...(panel?{id:panel.id,copy:panel.copy}:{})});
+    }
+    if(stock)for(const r of stock.remnants)open(r.length,r.width,0,r.id);
     for(const panel of panels){
       const {width,height}=panel;
       let best=-1, waste=Infinity, shortEdge=Infinity;
       for(let i=0;i<slots.length;i++){
         const r=slots[i];
-        if(r.w<width || r.h<height)continue;
+        if(r.w+epsilon<width || r.h+epsilon<height)continue;
         const spare=r.w*r.h-width*height, edge=Math.min(r.w-width,r.h-height);
         if(spare<waste || (spare===waste && edge<shortEdge)){
           best=i;waste=spare;shortEdge=edge;
@@ -29,44 +51,60 @@ globalThis.PlyKit = (() => {
         }
       }
       if(best<0){
-        const sheet={cuts:[],free:new Set(),sawCuts:4,used:0};
-        sheets.push(sheet);best=slots.length;
-        remainder(sheet,trim,trim,usableWidth,usableHeight);
+        best=slots.length;
+        if(!stock)open(sheetWidth,sheetHeight,trim);
+        else if(width<=stock.length-2*stock.trim+epsilon && height<=stock.width-2*stock.trim+epsilon)
+          open(stock.length,stock.width,stock.trim);
+        else {oversize.push(panel);continue;}
       }
       const [r]=slots.splice(best,1), sheet=r.sheet;
       sheet.free.delete(r);
       sheet.cuts.push({...panel,x:r.x,y:r.y});
       sheet.used+=width*height;
-      sheet.sawCuts+=Number(r.w>width)+Number(r.h>height);
+      const cross=r.w>width+epsilon,rip=r.h>height+epsilon;
+      sheet.sawCuts+=Number(cross)+Number(rip);
       const dw=r.w-width-sawKerf, dh=r.h-height-sawKerf;
       const vertical=split==='vertical' || (split==='largest' && dw*r.h>dh*r.w);
+      if(stock){
+        const x=r.x+width,y=r.y+height;
+        if(vertical && cross)record(sheet,'crosscut',x,r.y,x,r.y+r.h,panel);
+        if(rip)record(sheet,'rip',r.x,y,vertical?x:r.x+r.w,y,panel);
+        if(!vertical && cross)record(sheet,'crosscut',x,r.y,x,y,panel);
+      }
       remainder(sheet,r.x+width+sawKerf,r.y,dw,vertical?r.h:height);
       remainder(sheet,r.x,r.y+height+sawKerf,vertical?width:r.w,dh);
     }
-    let offcutScore=0,cuts=0;
-    for(const sheet of sheets){
+    let offcutScore=0,cuts=0,newSheets=0;
+    const usedSheets=stock?sheets.filter(s=>s.cuts.length):sheets;
+    for(const sheet of usedSheets){
+      if(sheet.remnantId===undefined)newSheets++;
       // Give preference to large, usable rectangles on otherwise equal plans.
       sheet.free=Array.from(sheet.free,({x,y,w,h})=>({x,y,w,h}));
       for(const r of sheet.free)offcutScore+=(r.w*r.h)**2;
       cuts+=sheet.sawCuts;
     }
-    return {sheets,offcutScore,cuts};
+    return {sheets:usedSheets,oversize,newSheets,offcutScore,cuts};
   }
 
-  function optimise(panels,sawKerf){
+  function optimise(panels,sawKerf,stock){
     const byHeight=(a,b)=>b.height-a.height || b.width-a.width;
     const byWidth=(a,b)=>b.width-a.width || b.height-a.height;
     const byArea=(a,b)=>b.width*b.height-a.width*a.height || byHeight(a,b);
     const trials=[[byHeight,'horizontal',true],[byArea,'largest',false],[byWidth,'vertical',false]];
+    // Keep a good single-kit strip pattern available when pooling many copies.
+    if(stock && panels.some(p=>p.copy>1))
+      trials.push([(a,b)=>a.copy-b.copy || byHeight(a,b),'horizontal',true]);
     if(panels.length<=500)trials.push([byHeight,'largest',false],[byWidth,'horizontal',false],
       [byArea,'vertical',false],[byArea,'horizontal',false],[byWidth,'largest',false]);
     let best;
     for(const [order,split,firstFit] of trials){
-      const next=layOut([...panels].sort(order),sawKerf,split,firstFit);
-      if(!best || next.sheets.length<best.sheets.length || (next.sheets.length===best.sheets.length &&
-        (next.offcutScore>best.offcutScore || (next.offcutScore===best.offcutScore && next.cuts<best.cuts))))best=next;
+      const next=layOut([...panels].sort(order),sawKerf,split,firstFit,stock);
+      const delta=best && (next.oversize.length-best.oversize.length ||
+        next.newSheets-best.newSheets || next.sheets.length-best.sheets.length ||
+        best.offcutScore-next.offcutScore || next.cuts-best.cuts);
+      if(!best || delta<0)best=next;
     }
-    return best.sheets;
+    return best;
   }
 
   function pack(model,sawKerf=kerf){
@@ -80,7 +118,7 @@ globalThis.PlyKit = (() => {
       if(width>usableWidth || height>usableHeight){oversize.push(part);continue;}
       for(let n=0;n<part.qty;n++)batches.get(key).panels.push({width,height,label:part.label,id:part.id});
     }
-    for(const batch of batches.values())batch.sheets=optimise(batch.panels,sawKerf);
+    for(const batch of batches.values())batch.sheets=optimise(batch.panels,sawKerf).sheets;
     return {batches:[...batches.values()],oversize,panels};
   }
 
@@ -252,5 +290,5 @@ globalThis.PlyKit = (() => {
       refresh();
     }
   }
-  return {pack, productionParts, productionPlan, show};
+  return {pack, optimise, productionParts, productionPlan, show};
 })();

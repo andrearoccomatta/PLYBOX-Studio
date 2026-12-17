@@ -26,7 +26,7 @@
   };
   function preset(id){return copy({...base,...starters[id],preset:id});}
   const icons = {
-    folder:'M3 7h6l2 2h10v10H3z M3 7V5h7l2 2h7v2',save:'M4 3h13l3 3v15H4z M8 3v6h8V3 M8 21v-8h8v8',
+    tools:'M3 17 17 3l4 4L7 21z M14 6l2 2m-6 2 2 2m-6 2 2 2',folder:'M3 7h6l2 2h10v10H3z M3 7V5h7l2 2h7v2',save:'M4 3h13l3 3v15H4z M8 3v6h8V3 M8 21v-8h8v8',
     arrow:'M6 18 18 6 M7 6h11v11',grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',pan:'M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3',
     fit:'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6',expand:'M9 3H3v6 M3 3l6 6 M15 21h6v-6 M21 21l-6-6',
     ruler:'M3 15 15 3l6 6L9 21z M7 12l3 3 M10 9l2 2 M13 6l3 3',box:'m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10',
@@ -51,6 +51,8 @@
     if(!object(d)||typeof d.name!=='string'||d.name.length>150||!Array.isArray(d.heights)||d.heights.length!==2||
        !d.heights.every(r=>Array.isArray(r)&&r.length<=10&&r.every(h=>Number.isInteger(h)&&h>=0&&h<=10))||
        !SetModel.nominalThicknesses.includes(d.thickness)||typeof d.customSize!=='boolean'||!object(d.moduleSize)||
+       (d.restrictedAccess!==undefined&&typeof d.restrictedAccess!=='boolean')||
+       (d.panelRule!==undefined&&!['legacy','review'].includes(d.panelRule))||
        (d.feet!==undefined&&typeof d.feet!=='boolean')||(d.brace!==undefined&&d.brace!=='C04')||
        !Object.entries(SetModel.limits).every(([k,[min,max]])=>Number.isFinite(d.moduleSize[k])&&d.moduleSize[k]>=min&&d.moduleSize[k]<=max)||
        ![d.frameFinish,d.frontFinish,d.backFinish].every(isFinish)||!['continuous','perBay'].includes(d.seam)||
@@ -60,7 +62,7 @@
        !Object.entries(d.finishes).every(([id,f])=>id.length<=64&&isFinish(f))||Object.keys(d.finishes).length>4000||
        (d.seams!==undefined&&(!object(d.seams)||!Object.entries(d.seams).every(([k,v])=>['top','base','middle'].includes(k)&&Object.hasOwn(patterns,v)))))return false;
     const m=SetModel.build(d);
-    return !m.warnings.length && (!d.brace || !!m.brace);
+    return !m.warnings.length;
   }
   function tidy(d,m){
     const bays=new Set(m.cells.map(c=>c.id)), panels=new Set(m.panels.map(p=>p.id));
@@ -166,18 +168,25 @@
     const d=copy(config);edit(d);
     if(JSON.stringify(d)===JSON.stringify(config))return false;
     let m=SetModel.build(d);if(m.warnings.length){notify(m.warnings[0]);render();return false;}
-    if(d.brace && !m.brace){
-      delete d.brace;
-      notify('Cable X removed. '+(m.braceLimit||'A removable back now occupies the rear opening.')+' Undo to restore.');
-      m=SetModel.build(d);
-    }
+    // Preserve the design intent through incompatible edits, including undo,
+    // shared links and autosaves. An inactive brace never contributes hardware.
+    if(m.delivery.oversize && !d.panelRule)d.panelRule='review';
+    // Once a legacy layout is short enough, never re-introduce a split on
+    // subsequent edits. Undo still restores the complete original snapshot.
+    if(d.panelRule==='legacy'&&!m.delivery.legacySplit)delete d.panelRule;
+    if(d.panelRule==='review'&&!m.delivery.oversize)delete d.panelRule;
+    if(model.brace && m.delivery.braceConflict)
+      notify('The rear brace no longer fits. This design needs review. Undo to restore it.');
+    else if(model.delivery.braceConflict && m.brace)notify('The rear brace fits again.');
+    else if(m.delivery.oversize && !model.delivery.oversize)
+      notify('The longest panel exceeds the sheet. We’ll review the layout before quoting.');
     tidy(d,m);adopt(d,m,remember);if(save)library?.autosave(config);return true;
   }
   function chooseDesign(d,remember=true){
     if(!valid(d))return false;
     previousView=null;inspectedBay='';
     run=d.heights.findIndex(r=>r.some(Boolean));single('');opened.clear();renderer.reset();camera='3d';pan=false;renderer.setPan(false);setExplode(0);
-    const clean=copy(d);clean.seams??={};clean.feet??=false;adopt(clean,SetModel.build(clean),remember);return true;
+    const clean=SetModel.readSaved(copy(d));clean.seams??={};clean.feet??=false;adopt(clean,SetModel.build(clean),remember);return true;
   }
   function historyStep(from,to){if(!from.length)return;to.push(copy(config));const previous=from.pop();adopt(previous,SetModel.build(previous),false);library.autosave(config);}
   $('undo').onclick=()=>historyStep(past,future);$('redo').onclick=()=>historyStep(future,past);
@@ -201,7 +210,10 @@
       !Object.keys(config.seams||{}).length&&!Object.keys(config.finishes).length&&!Object.keys(config.bays).length;
     $('growStudy').hidden=!eligible;
     if(!eligible)return;
-    $('reuseCount').textContent=h===1?'5 frame panels':'5 panels kept · 4 added';
+    const manifest=n=>PBParts.build(SetModel.build({...config,heights:[[n,n],[]]}));
+    const starter=manifest(1),diff=PBParts.compare(starter,manifest(2));
+    if(diff.removed.length){$('growStudy').hidden=true;return;}
+    $('reuseCount').textContent=h===1?starter.parts.length+' frame panels':diff.kept.length+' panels kept · '+diff.added.length+' added';
     $('reuseNote').textContent=h===1?'Preview a second tier using the same top, base and three uprights.':
       'Raise the top and add three uprights and a shared shelf. The taller frame needs longer cables. Reuse is subject to a workshop trial.';
     $('growTier').textContent=h===1?'Preview two tiers':'Return to one tier';
@@ -300,20 +312,10 @@
     d.backs=[...backs];
     if(!d.backs.length && model.counts.backs && !model.braceLimit){
       d.brace='C04';
-      notify('Cable X added to the open frame. Change it in Layout. Brace quoted separately.');
+      notify('Open frame preview includes a rear cable brace, priced separately.');
     }
   });
-  $('braceToggle').onchange=()=>{
-    const checked=$('braceToggle').checked;
-    if(checked && model.braceLimit){renderInspector();return;}
-    const replaced=model.counts.backs;
-    if(change(d=>{
-      if(checked){d.backs=[];d.brace='C04';}
-      else delete d.brace;
-    }) && checked && replaced)notify('Cable X fitted in the preview. Undo to restore the back panels.');
-  };
   $('braceInspect').onclick=()=>$('braceView').click();
-  $('braceExample').onclick=()=>{chooseDesign(preset('c04'));library.autosave(config);};
   $('front').onchange=()=>{
     const front=$('front').value;
     for(const id of selection)opened.delete(id);
@@ -393,12 +395,10 @@
     };
   }
   $('feet').onchange=()=>change(d=>{d.feet=$('feet').checked;});
-  $('thickness').onchange=()=>change(d=>{d.thickness=Number($('thickness').value);if(!d.customSize&&JSON.stringify(d.moduleSize)===JSON.stringify(singleSize(config.thickness)))d.moduleSize=singleSize(d.thickness);});
-  $('seam').onchange=()=>change(d=>{d.seam=$('seam').value;});
-  const seamsDetail=el('details');seamsDetail.className='surface-seams';seamsDetail.append(el('summary','Choose seams by surface'));
-  for(const key of ['top','base','middle']){const label=el('label',({top:'Top',base:'Base',middle:'Shared shelves'})[key]);const s=el('select');s.id='seam-'+key;s.append(option('Follow layout',''));for(const [id,n] of Object.entries(patterns))s.append(option(n,id));label.append(s);seamsDetail.append(label);
-    s.onchange=()=>change(d=>{d.seams??={};if(s.value)d.seams[key]=s.value;else delete d.seams[key];});}
-  $('seamHint').after(seamsDetail);
+  $('restrictedAccess').onchange=()=>change(d=>{
+    if($('restrictedAccess').checked)d.restrictedAccess=true;
+    else delete d.restrictedAccess;
+  });
   function partLabel(p){if(p.cellId){const c=model.cells.find(c=>c.id===p.cellId);return (c?address(c)+' · ':'')+p.name+' ('+p.id.split('-')[0]+')';}return (p.run?'Rear':'Front')+' · '+p.name+' '+p.id;}
   const inSelection=p=>selection.has(p.cellId)&&group(p)!=='drawerBox';
   function applyFinish(finish){const scope=$('scope').value;change(d=>{
@@ -425,18 +425,12 @@
         slider.setAttribute('aria-valuetext',mm(value));
       }
       $('feet').checked=config.feet===true;
-      $('braceToggle').checked=!!model.brace;
-      $('braceToggle').disabled=!!model.braceLimit;
-      $('braceExample').hidden=!model.braceLimit;
-      $('braceInspect').hidden=!model.brace;
-      const backCount=model.counts.backs;
-      $('braceHint').textContent=model.brace
-        ? 'Two cables span the frame. Depth includes 18 mm rear pads. Brace quoted separately.'
-        : model.braceLimit || (backCount
-          ? 'Switch on to replace '+(backCount===1?'the back panel':'all '+backCount+' back panels')+' with one full-width X. Undo restores the panels.'
-          : 'Add two crossed cables and four folded steel corners. Allow 18 mm behind the frame.');
-      $('thickness').value=config.thickness;$('seam').value=config.seam;$('seamHint').textContent='Seams land over uprights. Long runs split to fit the plywood sheet.';
-      for(const key of ['top','base','middle'])$('seam-'+key).value=config.seams?.[key]||'';
+      $('braceSummary').hidden=!model.brace;
+      $('restrictedAccess').checked=model.restrictedAccess;
+      $('partLength').textContent='Longest panel '+mm(model.delivery.longest)+' before packaging.';
+      $('accessNote').textContent=model.restrictedAccess
+        ? 'We’ll check the route and packed sizes with you before confirming delivery.'
+        : 'Flag any restrictions so we can check the delivery route.';
     }else if(tab==='bays'){
       const select=$('selectBay');select.replaceChildren();for(const c of model.cells.filter(c=>c.run===run))select.append(option(address(c),c.id));
       const chosen=[...selection].map(id=>cells.get(id)),many=chosen.length>1;
@@ -462,7 +456,7 @@
         $('back').indeterminate=!$('back').checked&&chosen.some(c=>c.back);
         $('backLabel').textContent='Removable back'+($('back').indeterminate?' · Mixed':'');
         $('backNote').hidden=!(model.brace || (model.counts.backs && !model.braceLimit));
-        $('backNote').textContent=model.brace?'Adding a back removes the cable X. Undo restores it.':'Removing the last back adds a cable X prototype. You can switch it off in Layout.';
+        $('backNote').textContent=model.brace?'Adding a back puts the brace on hold. Remove all backs to restore it.':'Removing the last back makes room for a rear brace, priced separately.';
         const drawer=chosen.some(c=>c.front==='drawer'),maxShelves=Math.min(...chosen.map(c=>c.maxShelves??3));
         for(const opt of $('shelves').options)opt.disabled=!opt.value||+opt.value>maxShelves;
         $('shelvesLabel').textContent=chosen.every(c=>c.front==='drawer')?'Shelves above drawer':'Adjustable shelves';
@@ -485,15 +479,24 @@
     }
   }
   function render(){
-    $('designTitle').textContent=config.name;$('designMeta').textContent=model.cells.length+' '+(model.cells.length===1?'bay':'bays')+' · '+config.thickness+' mm plywood'+(model.brace?' · C04 prototype':'');
+    $('designTitle').textContent=config.name;
+    const {delivery}=model;
+    $('designMeta').textContent=model.cells.length+' '+(model.cells.length===1?'bay':'bays')+' · '+config.thickness+' mm plywood'+
+      (delivery.review?' · Review needed':model.brace?' · Rear brace':'');
+    $('reviewFlag').hidden=!delivery.review;
+    const reason=[];
+    if(delivery.oversize)reason.push('A panel is too large for our standard sheet. We’ll agree any change with you.');
+    if(model.fittings.seamKits)reason.push('This layout has split panels. The joins need checking before we can quote.');
+    if(delivery.braceConflict)reason.push('The rear brace is on hold. It returns when the layout fits again.');
+    $('reviewText').textContent=reason.join(' ');
     $('braceView').hidden=!model.brace;
     $('widthMetric').textContent=mm(model.size.w);
     $('heightMetric').textContent=mm(model.size.h);
     $('depthMetric').textContent=mm(model.brace?.installedDepth??model.size.d);
     $('depthMetric').title=model.brace?'Includes the 18 mm rear pads. Allow for skirting.':'';
-    $('priceLabel').textContent=model.brace?'Excl. brace':'Guide price';
+    $('priceLabel').textContent=delivery.review?'Review needed':model.brace?'Excl. brace':'Guide price';
     $('priceValue').textContent=estimate.total===null?'On request':money.format(estimate.total);
-    $('price').setAttribute('aria-label','Request quote, guide price '+$('priceValue').textContent+' before delivery'+(model.brace?', C04 brace quoted separately':''));
+    $('price').setAttribute('aria-label',estimate.total===null?'Request a workshop quote':'Request quote, guide price '+$('priceValue').textContent+' before delivery'+(model.brace?', C04 brace quoted separately':''));
     $('undo').disabled=!past.length;$('redo').disabled=!future.length;
     renderInspector();syncCamera();draw();
   }
@@ -539,6 +542,8 @@
   $('templates').onclick=()=>{all('.template').forEach(b=>b.classList.toggle('active',config.preset===b.dataset.preset));$('templateDialog').showModal();};
   $('closeTemplates').onclick=()=>$('templateDialog').close();
   $('templateDialog').onclick=e=>{if(e.target===$('templateDialog'))$('templateDialog').close();};
+  $('workshop').hidden=false;
+  $('workshop').onclick=()=>PBWorkshop.open(copy(config),valid);
   $('kit').onclick=()=>SetKit.show('kit',model,config);$('spec').onclick=()=>SetKit.show('spec',model,config);
   $('price').onclick=()=>SetKit.show('estimate',model,config);
   library=SetLibrary.init({getDesign:()=>copy(config),applyDesign:d=>chooseDesign(d),validate:valid,notify});
@@ -557,6 +562,7 @@
       $(inspect==='joint'?'inspectJoint':'braceView').click();
       const url=new URL(location.href);url.searchParams.delete('inspect');history.replaceState(history.state,'',url);
     }
+    if(entry.searchParams.get('build')==='workshop'&&!document.querySelector('dialog[open]'))$('workshop').click();
     document.body.dataset.ready='yes';
   })();
 })();

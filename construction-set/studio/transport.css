@@ -1,0 +1,38 @@
+.pt-delivery{max-width:100%;min-width:0}
+.pt-header,.pt-costs{display:flex;gap:10px 24px;flex-wrap:wrap;align-items:center}
+.pt-header{justify-content:space-between;margin-bottom:14px}
+.pt-header h3:first-child{margin:0}
+.pt-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pt-view{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:14px 18px;background:#f6f5ef;border:1px solid #e7e5dc;border-radius:7px;font-size:14px}
+.pt-view b,.pt-view svg{grid-column:1/-1}
+.pt-view span{color:#555c53}
+.pt-view svg{display:block;width:100%;max-height:225px}
+.pt-width{display:block;margin-top:14px;color:#963526;font-size:17px}
+.pt-hold,.pt-costs{background:#fbefe5;padding:14px 18px;margin:12px 0 16px;border-left:3px solid #ac3c2d}
+.pt-hold b{color:#922d21}
+.pt-delivery .pt-hold p,.pt-delivery .pt-costs p{margin:6px 0 0;max-width:none}
+.pt-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px 16px;align-items:end;margin:12px 0}
+.pt-delivery input[aria-invalid=true]{border-color:#ac3c2d;background:#fcf3ed}
+.pt-delivery .pt-invalid{color:#a13222;margin:0}
+.pt-costs{background:#f0f3ed;border-left-color:#53694f;gap:4px 24px}
+.pt-costs p,.pt-costs b{flex-basis:100%}
+.pt-costs b{margin-top:6px;color:#304135}
+.pt-delivery td:not(:first-child),.pt-delivery th:not(:first-child){text-align:right}
+@media(max-width:850px){
+  .pt-view{grid-template-columns:1fr}
+  .pt-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}
+@media(max-width:560px){
+  .pt-pair{grid-template-columns:1fr}
+  .pt-view{grid-template-columns:1fr auto;padding:10px;font-size:13px;gap:3px}
+  .pt-view svg{max-height:166px}
+  .pt-delivery input{font-size:16px}
+  .pt-delivery table{font-size:12px;white-space:normal}
+  .pt-delivery th,.pt-delivery td{padding:8px 4px}
+  .pt-delivery .sk-table-wrap{max-height:none}
+  .pt-hold,.pt-costs{padding:12px}
+}
+
+.pt-guide{background:#f6f5ef;border:1px solid #dedfd5;border-radius:6px;padding:12px 15px;font-size:14px}
+.pt-guide summary{cursor:pointer;font-weight:600}
+.pt-guide a{color:#903827}
