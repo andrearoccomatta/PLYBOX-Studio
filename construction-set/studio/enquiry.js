@@ -1,9 +1,8 @@
-/* The PLYBOX contact form handles delivery. This preview prepares the customer's message. */
+/* Single-step Studio enquiry. Carrd handles submission on the PLYBOX domain. */
 globalThis.SetEnquiry = (() => {
   'use strict';
   // Quotation revision is independent of the portable-design format and CS2 ID.
   const revision = 'R04';
-  const contact = 'https://plybox.xyz/#contact';
   const limit = 16384; // Maximum message length on the first-party contact form.
   const gbp = new Intl.NumberFormat('en-GB', {style:'currency', currency:'GBP', maximumFractionDigits:0});
   const mm = new Intl.NumberFormat('en-GB', {maximumFractionDigits:2});
@@ -89,115 +88,203 @@ globalThis.SetEnquiry = (() => {
     };
   }
 
-  function show(model, config, estimate) {
-    if (document.getElementById('set-enquiry')) return;
-    // Capture the exact configuration behind this estimate, independent of later edits.
-    const design = JSON.parse(JSON.stringify(config));
-    const payload = JSON.stringify({product:'PLYBOX Construction Set',version:2,revision,design});
-    const ref = designId(design);
-    const fileName = 'PLYBOX-' + ref + '.json';
-    const summary = designSummary(model, design, estimate);
-    const title = design.name || 'Modular storage';
-    const active = document.activeElement;
-    const dialog = el('dialog', undefined, 'set-enquiry');
-    dialog.id = 'set-enquiry';
-    dialog.setAttribute('aria-labelledby', 'set-enquiry-title');
-    const form = el('form');
-    const header = el('header'), heading = el('h2','Request a quote');
-    heading.id = 'set-enquiry-title';
-    const close = el('button','×','enquiry-close');
-    close.type='button'; close.setAttribute('aria-label','Close quote request');
-    close.addEventListener('click', () => dialog.close());
-    header.append(heading,close);
-
-    const detail = el('dl',undefined,'enquiry-summary');
-    const pairs = [['Design',title], ['Overall size',summary.size], ['Base',summary.base], ['Configuration',summary.items]];
-    if (summary.shelves) pairs.push(['Shelf levels',summary.shelves]);
-    if (summary.fittings) pairs.push(['Fittings',summary.fittings]);
-    pairs.push(['Delivery',summary.delivery]);
-    if(summary.review)pairs.push(['Review',summary.review]);
-    pairs.push([summary.priceLabel,summary.price]);
-    for (const [label,value] of pairs) {
-      const pair = el('div'); pair.append(el('dt',label),el('dd',value)); detail.append(pair);
-    }
-
-    const postLabel = el('label','Delivery postcode');
-    const post = el('input');
-    post.id='set-enquiry-postcode'; post.name='postcode'; post.maxLength=20; post.required=true;
-    post.autocomplete='postal-code'; postLabel.htmlFor=post.id;
-    const noteLabel=el('label','Delivery or design notes (optional)');
-    const note=el('textarea'); note.id='set-enquiry-note'; note.rows=2; note.maxLength=1200; noteLabel.htmlFor=note.id;
-    const prepare = el('button','Copy quote request','enquiry-primary'); prepare.type='submit';
-    prepare.disabled = true;
-    const formIntro = el('p','Copy your design details, then paste them into the PLYBOX enquiry form. Add your name and email there so we can reply with the final price and delivery.');
-    const status = el('p', '', 'enquiry-status'); status.setAttribute('role','status');
-    const next = el('div', undefined, 'enquiry-next'); next.hidden = true;
-    const contactLink = el('a','Open PLYBOX enquiry form ↗','enquiry-primary');
-    contactLink.href=contact; contactLink.target='_blank'; contactLink.rel='noopener noreferrer';
-    const copyLabel = el('label','Message for PLYBOX');
-    const copy = el('textarea'); copy.id='set-enquiry-message'; copyLabel.htmlFor=copy.id; copy.readOnly=true; copy.rows=6;
-    const inspect = el('details'); inspect.append(el('summary','View or select the message'),copyLabel,copy);
-    next.append(contactLink,inspect);
-
-    const objUrl = URL.createObjectURL(new Blob([payload],{type:'application/json'}));
-    const download = el('a','Download design file'); download.href=objUrl; download.download=fileName;
-    const fileHint = el('p','','enquiry-file-hint'); fileHint.hidden=true;
-    const footer = el('footer');footer.append(el('small',ref+' · '+revision),download);
-    const initial = [
-      'PLYBOX Construction Set quote request · '+revision, 'Design reference: '+ref, 'Design: '+title,
-      'Overall size: '+summary.size, 'Base: '+summary.base, 'Configuration: '+summary.items, 'Panels: '+summary.stock,
-      'Panel finishes: '+summary.finish, 'Delivery: '+summary.delivery, summary.priceLabel+': '+summary.price
+  // The readable brief and portable snapshot travel only in the submitted
+  // form. No customer details go into a share link, clipboard or saved design.
+  function brief(title, ref, summary, postcode, notes, code, max=limit) {
+    const lines=[
+      'PLYBOX quote request · '+ref+' · '+revision,
+      title.replace(/\s+/g,' ')+' · '+summary.size,
+      summary.priceLabel+': '+summary.price,
+      'Delivery postcode: '+postcode.trim().toUpperCase().replace(/\s+/g,' '),
+      summary.delivery,
+      notes.trim() && 'Customer note: '+notes.trim(),
+      '',
+      summary.items, summary.base, summary.stock, summary.finish,
+      summary.review && 'Workshop review: '+summary.review,
+      summary.shelves && 'Shelf levels: '+summary.shelves,
+      summary.fittings
     ];
-    if (summary.review) initial.push('Workshop review: '+summary.review);
-    if (summary.shelves) initial.push('Shelf levels · '+summary.shelves);
-    if (summary.fittings) initial.push(summary.fittings);
-    let designCode = '';
+    const description=lines.filter(line=>typeof line==='string' && line.length).join('\n');
+    const withDesign=description+'\n\nStudio · My designs → Open a design code\n'+code;
+    if(code && withDesign.length<=max)return {message:withDesign,complete:true};
+    const message=description+'\n\nSummary only. Ask for the Studio design file before quoting.';
+    if(message.length>max)throw Error('size');
+    return {message,complete:false};
+  }
 
-    // A 10 × 10 grid can exceed the live form's message limit. Keep large designs in a portable file.
-    function message() {
-      const lines = initial.concat('Delivery postcode: '+post.value.trim().toUpperCase());
-      if (note.value.trim()) lines.push('Customer note: '+note.value.trim());
-      const short = lines.join('\n');
-      const full = short+'\n\nOpen in Construction Set Studio under My designs → Paste design code:\n'+designCode;
-      const needsFile = !designCode || full.length > limit;
-      fileHint.hidden=!needsFile;
-      if (needsFile) fileHint.textContent='This design needs a separate file. Download it below and attach it when PLYBOX replies.';
-      return needsFile ? short+'\nDesign file: '+fileName+' (to follow by email).' : full;
-    }
-
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (!post.value.trim()) {
-        post.setCustomValidity('Enter a delivery postcode.');post.reportValidity();return;
+  function contactForm(details, makeBrief){
+    const host=document.referrer && new URL(document.referrer).origin==='https://www.plybox.xyz'
+      ? 'https://www.plybox.xyz' : 'https://plybox.xyz';
+    return new Promise((resolve,reject)=>{
+      const {port1,port2}=new MessageChannel();
+      let pending=false,timer;
+      function finish(status){
+        clearTimeout(timer);
+        port1.close();
+        if(status==='sent' && pending)resolve();
+        else reject(Error(status));
       }
-      const text = message();
-      copy.value=text; next.hidden=false; prepare.disabled=true;
-      try {
-        if (!navigator.clipboard?.writeText) throw new Error('Manual copy');
-        await navigator.clipboard.writeText(text);
-        status.textContent='Request copied. Paste it into Message on the PLYBOX form, then press Send.';
-        prepare.textContent='Copy again'; prepare.classList.add('enquiry-repeat'); contactLink.focus();
-      } catch {
-        inspect.open=true; copy.focus(); copy.select();
-        status.textContent='Copy the selected message, then paste it into Message on the PLYBOX form and press Send.';
-      } finally { prepare.disabled=false; }
+      timer=setTimeout(()=>finish('unavailable'),6000);
+      port1.onmessage=({data})=>{
+        if(data?.status!=='ready')return finish(data?.status || 'failed');
+        if(pending || !Number.isInteger(data.limit) || data.limit<1)return;
+        clearTimeout(timer);
+        if(!details){port1.close();resolve(data);return;}
+        try{
+          const {message}=makeBrief(Math.min(limit,data.limit));
+          pending=true;
+          timer=setTimeout(()=>finish('unknown'),50000);
+          port1.postMessage({...details,message});
+        }catch(error){finish(error.message==='summary'?'summary':'size');}
+      };
+      window.parent.postMessage(details?'plybox:quote:1':'plybox:quote:check',host,[port2]);
     });
-    const edit = () => {
-      post.setCustomValidity(''); next.hidden=true; status.textContent=''; prepare.textContent='Copy quote request'; prepare.classList.remove('enquiry-repeat');
-      message();
-    };
-    post.addEventListener('input',edit); note.addEventListener('input',edit);
-    form.append(header,detail,formIntro,postLabel,post,noteLabel,note,prepare,status,next,fileHint,footer);
-    dialog.append(form);document.body.append(dialog);
-    dialog.addEventListener('close', () => {
-      URL.revokeObjectURL(objUrl); dialog.remove();
-      if (active?.isConnected) active.focus();
+  }
+
+  async function show(model, config, estimate) {
+    if(document.getElementById('set-enquiry'))return;
+    const design=JSON.parse(JSON.stringify(config));
+    const snapshot=Promise.resolve().then(()=>SetLibrary.encode(design)).catch(()=>'');
+    // Direct GitHub Pages links have no contact form. Continue on the official
+    // domain with this same design, before asking for any personal data.
+    if(window.parent===window){
+      const code=await snapshot;
+      if(code){location.assign('https://plybox.xyz/?quote=1#set='+code);return;}
+    }
+    const ref=designId(design),summary=designSummary(model,design,estimate);
+    const title=design.name || 'Modular storage';
+    const active=document.activeElement;
+    const dialog=el('dialog',undefined,'set-enquiry');
+    dialog.id='set-enquiry';
+    dialog.setAttribute('aria-labelledby','set-enquiry-title');
+    const form=el('form'),header=el('header'),heading=el('h2','Request a quote');
+    heading.id='set-enquiry-title';
+    const close=el('button','×','enquiry-close');
+    close.type='button';close.setAttribute('aria-label','Close quote request');
+    close.addEventListener('click',()=>dialog.close());
+    header.append(heading,close);
+    const spec=el('div',undefined,'enquiry-summary');
+    const identity=el('div'),price=el('div');
+    identity.append(el('strong',title),el('small',summary.size.split(' including ')[0]));
+    const priced=summary.priceLabel==='Guide price';
+    price.append(el('small',priced?'Guide price':'Workshop review'),
+      el('strong',priced?gbp.format(estimate.total):'On request'));
+    spec.append(identity,price);
+    const included=el('p',priced
+      ? 'Your design is included. '+(model.brace?'Delivery and the cable brace are quoted separately.':'Delivery is quoted separately.')
+      : 'Your design is included. We’ll review it and confirm the price with delivery.');
+    const originalNotice=included.textContent;
+    const grid=el('div',undefined,'enquiry-fields');
+    function field(id,label,autocomplete,max,type='text'){
+      const box=el('label',label),input=el(type==='textarea'?'textarea':'input');
+      input.name=id;input.id='set-enquiry-'+id;box.htmlFor=input.id;
+      input.maxLength=max;
+      if(type==='textarea'){input.rows=2;box.append(el('span',' (optional)'));}
+      else{
+        input.type=type;input.autocomplete=autocomplete;input.required=true;
+        input.addEventListener('input',()=>input.setCustomValidity(''));
+      }
+      box.append(input);grid.append(box);
+      return input;
+    }
+    const name=field('name','Name','name',120);
+    const post=field('postcode','Delivery postcode','postal-code',20);
+    post.autocapitalize='characters';
+    const email=field('email','Email','email',254,'email');
+    const note=field('notes','Notes',null,1200,'textarea');
+    const send=el('button','Send enquiry','enquiry-primary');send.type='submit';
+    const status=el('p','','enquiry-status');
+    status.setAttribute('role','alert');
+    const hint=el('p','We’ll reply by email. No payment or commitment.','enquiry-hint');
+    let sending=false;
+    let warned=false;
+    function preview(code,max){
+      try{
+        const result=brief(title,ref,summary,post.value,note.value,code,max);
+        warned=!result.complete;
+        included.textContent=warned
+          ? 'We’ll send a summary and ask for the full design file by email.'
+          : originalNotice;
+      }catch{included.textContent='Please shorten your notes so the enquiry fits.';}
+    }
+    // Check the receiving form without releasing the design or contact data.
+    Promise.all([snapshot,contactForm()]).then(([code,info])=>{
+      if(!dialog.open || sending)return;
+      name.maxLength=info.nameMax;email.maxLength=info.emailMax;
+      const update=()=>preview(code,info.limit);
+      update();
+      note.addEventListener('input',update);
+      post.addEventListener('input',update);
+    }).catch(()=>{
+      if(dialog.open && !sending)status.textContent='Couldn’t connect to PLYBOX. Please check your connection and try again.';
+    });
+    function lock(value){
+      sending=value;
+      send.disabled=close.disabled=value;
+      for(const input of [name,email,post,note])input.readOnly=value;
+      send.textContent=value?'Sending…':'Send enquiry';
+      form.setAttribute('aria-busy',String(value));
+    }
+    dialog.addEventListener('cancel',event=>{if(sending)event.preventDefault();});
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(sending)return;
+      for(const [input,error] of [[name,'Enter your name.'],[post,'Enter a delivery postcode.'],[email,'Enter your email.']]){
+        if(!input.value.trim()){input.setCustomValidity(error);input.reportValidity();return;}
+      }
+      lock(true);status.textContent='';
+      try{
+        const code=await snapshot;
+        let complete=false;
+        await contactForm({name:name.value.trim(),email:email.value.trim()},max=>{
+          const result=brief(title,ref,summary,post.value,note.value,code,max);
+          if(!result.complete && !warned){
+            preview(code,max);
+            throw Error('summary');
+          }
+          complete=result.complete;
+          return result;
+        });
+        sending=false;close.disabled=false;
+        heading.textContent='Enquiry sent';
+        close.setAttribute('aria-label','Close confirmation');
+        heading.tabIndex=-1;
+        const thanks=el('p','We’ll reply to '+email.value.trim()+' about your '+title+' and delivery.');
+        const done=el('button','Back to design','enquiry-primary');
+        done.type='button';done.addEventListener('click',()=>dialog.close());
+        const receipt=el('section',undefined,'enquiry-receipt');
+        receipt.append(header,thanks,el('p','Design reference '+ref,'enquiry-ref'));
+        if(!complete){
+          const download=el('a','Download design file');
+          download.href=URL.createObjectURL(new Blob([JSON.stringify({product:'PLYBOX Construction Set',version:2,design})],{type:'application/json'}));
+          download.download='PLYBOX-'+ref+'.json';
+          dialog.addEventListener('close',()=>URL.revokeObjectURL(download.href),{once:true});
+          receipt.append(el('p','We received the summary. We’ll ask for the full design file when we reply.'),download);
+        }
+        receipt.append(done);
+        dialog.replaceChildren(receipt);dialog.scrollTop=0;heading.focus();
+      }catch(error){
+        lock(false);
+        status.textContent=({
+          unavailable:'Couldn’t connect to PLYBOX. Check your connection and try again.',
+          busy:'An enquiry is already being processed. Please wait.',
+          invalid:'Please check your name and email address and try again.',
+          summary:'Only the summary fits. Select Send enquiry to send it.',
+          size:'Your enquiry is too long. Shorten the notes and try again.',
+          unknown:'We couldn’t confirm delivery. Your enquiry may have been sent. Please wait before retrying.'
+        })[error.message] || 'We couldn’t send your enquiry. Your details are still here. Please try again.';
+        status.scrollIntoView({block:'nearest'});
+      }
+    });
+    form.append(header,spec,included,grid,status,send,hint);
+    dialog.append(form);
+    (document.fullscreenElement||document.body).append(dialog);
+    dialog.addEventListener('close',()=>{
+      dialog.remove();
+      if(active?.isConnected)active.focus({preventScroll:true});
     },{once:true});
     dialog.showModal();
-    Promise.resolve().then(() => window.SetLibrary.encode(design))
-      .then(code => { designCode = code; })
-      .catch(() => { designCode = ''; })
-      .finally(() => { message(); prepare.disabled=false; });
+    name.focus({preventScroll:true});
   }
-  return {show,designSummary,designId};
+  return {show,designSummary,designId,brief};
 })();

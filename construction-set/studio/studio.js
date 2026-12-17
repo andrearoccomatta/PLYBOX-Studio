@@ -545,13 +545,20 @@
   $('workshop').hidden=false;
   $('workshop').onclick=()=>PBWorkshop.open(copy(config),valid);
   $('kit').onclick=()=>SetKit.show('kit',model,config);$('spec').onclick=()=>SetKit.show('spec',model,config);
-  $('price').onclick=()=>SetKit.show('estimate',model,config);
+  $('price').onclick=()=>SetEnquiry.show(model,config,estimate);
   library=SetLibrary.init({getDesign:()=>copy(config),applyDesign:d=>chooseDesign(d),validate:valid,notify});
   $('library').onclick=()=>library.open();$('save').onclick=()=>library.save();
   window.ConstructionStudio={getConfig:()=>copy(config),getModel:()=>copy(model),getEstimate:()=>copy(estimate)};
   void (async()=>{
     const entry=new URL(location.href),starter=entry.searchParams.get('layout');
-    if(!Object.hasOwn(starters,starter)||location.hash){adopt(config,SetModel.build(config),false);await library.restore();}
+    const resumeQuote=entry.searchParams.get('quote')==='1' && entry.hash.startsWith('#set=');
+    if(!Object.hasOwn(starters,starter)||location.hash){
+      adopt(config,SetModel.build(config),false);
+      $('price').disabled=true;
+      const restored=await library.restore();
+      $('price').disabled=false;
+      if(resumeQuote && restored && window.parent!==window)$('price').click();
+    }
     else {
       chooseDesign(preset(starter),false);
       entry.searchParams.delete('layout');

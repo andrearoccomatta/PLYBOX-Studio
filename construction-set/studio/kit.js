@@ -846,15 +846,15 @@ globalThis.SetKit = (() => {
     window.addEventListener('afterprint',clear,{once:true});window.print();
   }
   function show(type,model,config){
-    if(!['kit','spec','estimate'].includes(type))return;
+    if(type==='estimate')return SetEnquiry.show(model,config,estimate(model));
+    if(!['kit','spec'].includes(type))return;
     const previous=document.getElementById('set-kit-dialog');
     if(previous){previous.close();previous.remove();}
     const dialog=el('dialog',undefined,'sk-dialog');if(type==='kit')dialog.classList.add('sk-workshop');dialog.id='set-kit-dialog';dialog.setAttribute('aria-labelledby','sk-title');
-    const backFocus=document.activeElement,frame=el('div',undefined,'sk-frame'),header=el('header',undefined,'sk-header'),heading=el('div'),title=el('h2',{kit:'Explore your kit',spec:'Design specification',estimate:'Your kit estimate'}[type]);
+    const backFocus=document.activeElement,frame=el('div',undefined,'sk-frame'),header=el('header',undefined,'sk-header'),heading=el('div'),title=el('h2',{kit:'Explore your kit',spec:'Design specification'}[type]);
     title.id='sk-title';heading.append(el('small',config.name||'Construction set'),title);
     const close=btn('×',()=>dialog.close(),'sk-close');close.setAttribute('aria-label','Close');header.append(heading,close);
     const body=el('div',undefined,'sk-body'),stats=el('div',undefined,'sk-stats'),price=estimate(model);
-    if(type==='estimate'&&price.total===null)title.textContent='Workshop quote';
     for(const [value,key] of [[model.cells.length,'Bays'],[model.panels.length,'Panels'],[amount(price.total),price.total===null?'Workshop review':model.brace?'Guide excludes brace':'Guide price']]){
       const cell=el('div');cell.append(el('strong',String(value)),el('small',key));stats.append(cell);
     }
@@ -865,13 +865,6 @@ globalThis.SetKit = (() => {
       actions.append(btn('Print / Save PDF',()=>printSpec(model,config),'sk-primary'),btn('Export parts CSV',()=>download(partsCsv(model),'text/csv;charset=utf-8','PLYBOX-construction-set-parts.csv')),
         btn('Download drawings',()=>exportDrawings(model)));
       body.append(para(dim(model)+' overall (W × H × D)'),actions);spec(body,model,config);
-    }
-    if(type==='estimate'){
-      body.append(figure(model.brace?'Cable side':'Front elevation',project(model,model.brace?braceView(model):'Front')),para(dim(model)+' overall (W × H × D)'),finishStats(model));
-      if(model.brace)body.append(braceSummary(model));
-      if(hasB01(model)&&price.total!==null)body.append(note(backQuote));
-      body.append(para(price.total===null?'The workshop will review this design before quoting for the kit and delivery.':model.brace?'The guide covers the panels, finishes and standard fittings before delivery.':'Your guide price covers the cut panels, laminate finishes and fittings shown in this design. Delivery is quoted separately.'),
-        btn('Prepare quote enquiry',()=>{dialog.close();SetEnquiry.show(model,config,price);},'sk-primary'));
     }
     frame.append(header,body);dialog.append(frame);(document.fullscreenElement||document.body).append(dialog);
     dialog.addEventListener('close',()=>{dialog.remove();if(backFocus?.isConnected&&!document.querySelector('dialog[open]'))backFocus.focus?.({preventScroll:true});},{once:true});

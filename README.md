@@ -22,6 +22,10 @@ Studio uses continuous horizontal panels for new designs. Customers see the long
 
 The delivery comparison treats paired cabinets as independent frames. Check the extra width, linking, rear bracing, packed dimensions, parcel weights and current carrier quotes. Illustrative prices exclude unconfirmed work. The paired connection and the five-to-nine-panel trial need physical testing.
 
+### Studio enquiries
+
+**Request quote** opens one form in the current design. On submission, Studio sends the contact details and a snapshot to the embedding PLYBOX page using a private message channel. The page submits the existing Carrd form and confirms receipt on its successful reset. The quote reference and design code go to the PLYBOX inbox. Use **My designs → Open a design code** to reopen a snapshot. Contact details stay out of the design, URL and saved files.
+
 Run `node --test tests/*.test.cjs construction-set/studio/*.test.cjs` from the repository root to test both designers.
 
 ## Run the original standalone designer locally

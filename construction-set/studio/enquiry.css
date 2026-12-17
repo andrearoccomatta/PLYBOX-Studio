@@ -1,28 +1,47 @@
 #set-enquiry {
-  width: min(530px, calc(100% - 24px)); max-height: 90dvh; padding: 0; margin: auto; overflow: auto;
-  box-sizing: border-box; color: #272624; background: white; border: 1px solid #dcdad6;
-  border-radius: 16px; box-shadow: 0 20px 80px #0003; font: 14px/1.45 system-ui, sans-serif;
+  width:min(484px, calc(100% - 24px)); max-height:calc(100dvh - 32px);
+  margin:auto; padding:0; border:1px solid var(--line); border-radius:16px;
+  background:#fff; color:var(--ink); box-shadow:0 20px 80px #0003;
+  font:14px/1.45 Inter, "Segoe UI", Arial, sans-serif; overflow:auto; overscroll-behavior:contain;
 }
-#set-enquiry::backdrop { background: #1b19186b; }
-#set-enquiry form { display: grid; gap: 8px; padding: clamp(18px, 4vw, 28px); }
-#set-enquiry header, #set-enquiry footer { position: static; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0; border: 0; background: white; }
-#set-enquiry h2 { margin: 0; font-size: 25px; line-height: 1.15; letter-spacing: -.045em; }
-#set-enquiry .enquiry-close { border: 1px solid #deddd9; border-radius: 50%; background: white; color: #393735; width: 34px; height: 34px; font-size: 21px; padding: 0; }
-#set-enquiry p { margin: 3px 0 7px; color: #575653; }
-#set-enquiry .enquiry-summary { margin: 8px 0 4px; padding: 10px 14px; border-radius: 10px; background: #f6f5f2; }
-#set-enquiry .enquiry-summary div { display: grid; grid-template-columns: 85px minmax(0,1fr); gap: 10px; padding: 3px 0; align-items: baseline; }
-#set-enquiry dt { color: #65635f; font-size: 12px; } #set-enquiry dd { margin: 0; overflow-wrap: anywhere; }
-#set-enquiry .enquiry-summary div:last-child dd { font-weight: 650; }
-#set-enquiry label { font-size: 13px; font-weight: 600; margin-top: 2px; }
-#set-enquiry input, #set-enquiry textarea { display: block; color: #272624; width: 100%; box-sizing: border-box; min-height: 36px; resize: vertical; padding: 8px 10px; margin: 0; border: 1px solid #c9c7c3; border-radius: 7px; background: white; font: inherit; }
-#set-enquiry .enquiry-primary { text-align: center; display: inline-block; box-sizing: border-box; padding: 10px 14px; background: #934838; color: white; border: 0; border-radius: 7px; font: 600 14px/1.35 system-ui,sans-serif; text-decoration: none; margin-top: 5px; cursor: pointer; }
-#set-enquiry .enquiry-next { display: grid; gap: 8px; }
-#set-enquiry .enquiry-repeat { color: #6d3730; background: #f4eeeb; }
-#set-enquiry [hidden], #set-enquiry .enquiry-status:empty { display: none; }
-#set-enquiry .enquiry-status, #set-enquiry .enquiry-file-hint { font-size: 13px; }
-#set-enquiry details { font-size: 12px; } #set-enquiry summary { cursor: pointer; }
-#set-enquiry details label { display: block; margin: 6px 0; }
-#set-enquiry footer { border-top: 1px solid #e3e2df; margin-top: 5px; padding-top: 10px; }
-#set-enquiry footer small { color: #66635e; } #set-enquiry footer a { color: #853d32; font-size: 13px; }
-#set-enquiry :focus-visible { outline: 2px solid #964533; outline-offset: 2px; }
-@media print { #set-enquiry { display:none !important; } }
+#set-enquiry::backdrop {background:#19181769}
+#set-enquiry form, #set-enquiry .enquiry-receipt {display:grid; grid-template-columns:minmax(0,1fr); gap:14px; padding:clamp(18px,4vw,26px)}
+#set-enquiry header {display:flex; align-items:center; justify-content:space-between; gap:12px}
+#set-enquiry h2 {margin:0; font-size:25px; line-height:1.1; letter-spacing:-.04em}
+#set-enquiry .enquiry-close {border-radius:50%; width:36px; height:36px; font:22px/1 Arial; padding:0}
+#set-enquiry p {margin:0; color:#585752; font-size:13px; overflow-wrap:anywhere}
+#set-enquiry .enquiry-summary {display:flex; align-items:center; justify-content:space-between; gap:12px; background:#f6f5f2; border-radius:9px; padding:13px 14px; margin-bottom:-7px}
+#set-enquiry .enquiry-summary div {display:grid; gap:2px; overflow-wrap:anywhere}
+#set-enquiry .enquiry-summary div:last-child {flex-shrink:0; text-align:right}
+#set-enquiry .enquiry-summary strong {line-height:1.25; font-size:16px; letter-spacing:-.02em}
+#set-enquiry small, #set-enquiry .enquiry-hint, #set-enquiry .enquiry-ref {font-size:12px; color:#615f59}
+#set-enquiry .enquiry-hint {text-align:center; margin-top:-6px}
+#set-enquiry .enquiry-fields {display:grid; grid-template-columns:1.3fr 1fr; gap:12px}
+#set-enquiry label {font-size:13px; font-weight:600; min-width:0}
+#set-enquiry label span {color:#66645f; font-weight:400}
+#set-enquiry label:nth-child(n+3) {grid-column:1/-1}
+#set-enquiry input, #set-enquiry textarea {
+  display:block; color:var(--ink); width:100%; min-width:0; min-height:42px; resize:vertical;
+  padding:9px 10px; margin:5px 0 0; border:1px solid #c9c7c3; border-radius:7px;
+  background:white; font:400 16px/1.3 Inter, "Segoe UI", Arial, sans-serif;
+}
+#set-enquiry .enquiry-primary {padding:12px; background:var(--accent); color:#fff; border:0; border-radius:7px; font-size:15px; min-height:46px}
+#set-enquiry .enquiry-primary:hover:not(:disabled) {background:#80382e}
+#set-enquiry .enquiry-status {color:#942f21}
+#set-enquiry .enquiry-status:empty {display:none}
+#set-enquiry :focus-visible {outline:2px solid var(--accent); outline-offset:2px}
+#set-enquiry h2:focus {outline:none}
+@media(max-width:760px) {
+  .brandbar .price-button {flex-direction:column-reverse; gap:1px; align-items:flex-start; padding:5px 9px}
+  .brandbar .price-button .quote-label {display:block; font-size:10px; line-height:1.1}
+  .brandbar .price-button #priceLabel {display:none}
+}
+@media(max-width:480px), (max-height:620px) {
+  #set-enquiry form {gap:11px; padding:16px}
+  #set-enquiry .enquiry-summary {padding:11px 12px}
+  #set-enquiry .enquiry-summary strong {font-size:15px}
+  #set-enquiry .enquiry-fields {grid-template-columns:1fr 1fr; gap:10px}
+  #set-enquiry label {font-size:12px}
+  #set-enquiry h2 {font-size:22px}
+}
+@media print {#set-enquiry {display:none!important}}
